@@ -1,5 +1,6 @@
 import type { TemplateResult } from "lit";
 import { html, svg } from "lit";
+import { nightCondition } from "../utils/sun";
 
 /**
  * Weather icons as one `<symbol>` sprite rendered once per card; each icon is a cheap `<use>`.
@@ -31,6 +32,10 @@ const SPRITE = svg`
   </symbol>
   <symbol id="hfc-clear-night" viewBox="0 0 24 24">
     <path d="M19.5 14.6A8 8 0 1 1 9.4 4.5a6.4 6.4 0 0 0 10.1 10.1z" style="fill:var(--hfc-moon-fill);stroke:var(--hfc-moon-stroke)" stroke-width="1.6" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="hfc-partlycloudy-night" viewBox="0 0 24 24">
+    <g transform="translate(.2 -1.4) scale(.72)"><path d="M19.5 14.6A8 8 0 1 1 9.4 4.5a6.4 6.4 0 0 0 10.1 10.1z" style="fill:var(--hfc-moon-fill);stroke:var(--hfc-moon-stroke)" stroke-width="2.2" stroke-linejoin="round"/></g>
+    <g transform="translate(4.2 4.6) scale(.8)"><path d=${CLOUD} style=${cloudFill} stroke-width="1.8" stroke-linejoin="round"/></g>
   </symbol>
   <symbol id="hfc-sunrise" viewBox="0 0 24 24">
     <path d="M3 19.5h18" style="${lines};stroke:var(--hfc-sun-stroke)" stroke-width="1.8"/>
@@ -65,14 +70,14 @@ const SPRITE = svg`
 export const iconSprite = html`<svg class="sprite" width="0" height="0" aria-hidden="true"><defs>${SPRITE}</defs></svg>`;
 
 const KNOWN = new Set([
-  "sunny", "cloudy", "partlycloudy", "clear-night", "rainy", "pouring", "snowy", "snowy-rainy",
+  "sunny", "cloudy", "partlycloudy", "partlycloudy-night", "clear-night", "rainy", "pouring", "snowy", "snowy-rainy",
   "hail", "lightning", "lightning-rainy", "fog", "windy", "windy-variant", "exceptional",
 ]);
 
-/** HA condition → sprite id. Unknown conditions degrade to a cloud; a sunny forecast at night shows the moon. */
+/** HA condition → sprite id. Unknown conditions degrade to a cloud; sunny and partly cloudy show the moon at night. */
 export function conditionIcon(condition: string | undefined, isDaytime?: boolean): string {
-  if (condition === "sunny" && isDaytime === false) return "clear-night";
-  return condition && KNOWN.has(condition) ? condition : "cloudy";
+  const shown = nightCondition(condition, isDaytime);
+  return shown && KNOWN.has(shown) ? shown : "cloudy";
 }
 
 export function weatherIcon(condition: string | undefined, size: number, isDaytime?: boolean): TemplateResult {

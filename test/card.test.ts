@@ -197,6 +197,55 @@ describe("ha-forecast-card", () => {
   });
 });
 
+describe("night look", () => {
+  const sunEntity = (state: string) => ({ entity_id: "sun.sun", state, attributes: {}, last_changed: "", last_updated: "" });
+  const icon = (card: Card) => card.shadowRoot!.querySelector(".condition use")?.getAttribute("href");
+
+  it("shows the moon behind a cloud and the night effect when sun.sun is below the horizon, with no sun config", async () => {
+    const { hass } = makeHass({ hourly: nextHours(), daily: nextDays() });
+    hass.states["sun.sun"] = sunEntity("below_horizon");
+    const card = await mount(hass);
+    expect(icon(card)).toBe("#hfc-partlycloudy-night");
+    expect(card.shadowRoot!.querySelector(".glow-moon")).not.toBeNull();
+    expect(card.shadowRoot!.querySelector(".washed")).toBeNull();
+  });
+
+  it("keeps the day look above the horizon", async () => {
+    const { hass } = makeHass({ hourly: nextHours(), daily: nextDays() });
+    hass.states["sun.sun"] = sunEntity("above_horizon");
+    const card = await mount(hass);
+    expect(icon(card)).toBe("#hfc-partlycloudy");
+    expect(card.shadowRoot!.querySelector(".washed")).not.toBeNull();
+  });
+
+  it("works it out from the Home Assistant coordinates without any sun entity", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-21T12:00:00Z")); // polar night in Tromsø
+      const { hass } = makeHass({ hourly: [], daily: [] });
+      Object.assign(hass.config, { latitude: 69.65, longitude: 18.96 });
+      const card = await mount(hass);
+      expect(icon(card)).toBe("#hfc-partlycloudy-night");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the day look when nothing can tell", async () => {
+    const { hass } = makeHass({ hourly: nextHours(), daily: nextDays() });
+    expect(icon(await mount(hass))).toBe("#hfc-partlycloudy");
+  });
+
+  it("re-renders when sun.sun flips", async () => {
+    const { hass } = makeHass({ hourly: nextHours(), daily: nextDays() });
+    hass.states["sun.sun"] = sunEntity("above_horizon");
+    const card = await mount(hass);
+    card.hass = { ...hass, states: { ...hass.states, "sun.sun": sunEntity("below_horizon") } } as HomeAssistant;
+    await card.updateComplete;
+    expect(icon(card)).toBe("#hfc-partlycloudy-night");
+  });
+});
+
 describe("alerts", () => {
   const future = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
   const addAlerts = (hass: HomeAssistant, alerts: Record<string, unknown>[]) => {

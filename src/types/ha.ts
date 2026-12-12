@@ -11,6 +11,9 @@ export interface HassEntity {
 export interface HassConfig {
   unit_system: Record<string, string>;
   time_zone: string;
+  /** Home Assistant's location, used to work out day and night when no sun entity is available. */
+  latitude?: number;
+  longitude?: number;
 }
 
 export interface HassLocale {

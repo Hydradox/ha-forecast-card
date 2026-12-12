@@ -31,7 +31,8 @@ import { cameraFrame, hasCamera } from "./utils/camera";
 import { dialogOf } from "./utils/dom";
 import { ensureCameraStream, supportsStream } from "./utils/camera-stream";
 import { LEVEL_KEYS, getLevel } from "./utils/scales";
-import { readSunSources, sunChanged, withDaylight } from "./utils/sun";
+import type { SunTimes } from "./utils/sun";
+import { daylightSun, isDaytimeNow, readSunSources, sunChanged, withDaylight } from "./utils/sun";
 import { resolveThresholds } from "./utils/temperature";
 import { convertTemperature, toKmh } from "./utils/units";
 import { renderAlerts } from "./views/alerts";
@@ -49,6 +50,8 @@ type View = ForecastView;
 type Tab = View | "camera";
 /** The chart or camera panel that slides when the tab changes (the ghost copy is excluded). */
 /** Fade of the location list; keep in sync with `picker-out` in `card.styles.ts`. */
+/** Home Assistant's own Sun entity: the day or night source when none is configured. */
+const HOME_SUN = "sun.sun";
 const PICKER_FADE_MS = 250;
 const SLIDE_CONTENT = ".scroller:not(.ghost), .cam-panel:not(.ghost)";
 
@@ -224,7 +227,7 @@ class HaForecastCard extends LitElement {
     if (previous.themes?.darkMode !== this.hass.themes?.darkMode) return true;
     const { sun_entity, sunrise_entity, sunset_entity } = this._config;
     return this.watchedEntities().some((id) =>
-      id === sun_entity || id === sunrise_entity || id === sunset_entity ? sunChanged(previous.states[id], this.hass!.states[id]) : previous.states[id] !== this.hass!.states[id],
+      id === sun_entity || id === sunrise_entity || id === sunset_entity || id === HOME_SUN ? sunChanged(previous.states[id], this.hass!.states[id]) : previous.states[id] !== this.hass!.states[id],
     );
   }
 
@@ -384,6 +387,7 @@ class HaForecastCard extends LitElement {
       c.wind_speed_entity,
       c.uv_index_entity,
       c.sun_entity,
+      HOME_SUN,
       c.sunrise_entity,
       c.sunset_entity,
       c.camera_entity,
@@ -620,10 +624,11 @@ class HaForecastCard extends LitElement {
     const view = this.renderedView;
     const metrics = this.metrics(weather);
     const dark = !!this.hass.themes?.darkMode;
+    const daytime = this.daytimeAt(config, now);
 
     return html`
       <ha-card>
-        ${config.weather_effects ? renderWeatherEffect(weather.state, dark) : nothing} ${renderFestivityLayers(this.festivity, dark)} ${iconSprite} ${this.renderHeader(weather, current, now, dark)} ${this.renderAlertBanner(now)}
+        ${config.weather_effects ? renderWeatherEffect(weather.state, dark, daytime) : nothing} ${renderFestivityLayers(this.festivity, dark)} ${iconSprite} ${this.renderHeader(weather, current, now, dark, daytime)} ${this.renderAlertBanner(now)}
         ${camera && config.camera_layout === "strip" ? this.renderCameraStrip() : nothing}
         ${this.renderTabs(tabs, view)}
         ${view === "camera"
@@ -699,6 +704,7 @@ class HaForecastCard extends LitElement {
     temperature: number | undefined,
     now: Date,
     dark: boolean,
+    daytime: boolean | undefined,
   ): TemplateResult {
     const config = this._config!;
     const fmt = this.formatters;
@@ -744,12 +750,31 @@ class HaForecastCard extends LitElement {
             @click=${this.onCardTap}
             @keydown=${this.onCardTap}
           >
-            <div class="condition">${weatherIcon(weather.state, 24)}<span class="state">${this.conditionLabel(weather)}</span></div>
+            <div class="condition">${weatherIcon(weather.state, 24, daytime)}<span class="state">${this.conditionLabel(weather)}</span></div>
             ${range ? html`<span class="range">${range}</span>` : nothing}
           </div>
         </div>
       </div>
     `;
+  }
+
+  /** What tells day from night for a place: its sun entities, then `sun.sun`, then the Home Assistant coordinates. */
+  private daylight(config: ResolvedConfig, now: Date): SunTimes | undefined {
+    const { states, config: home } = this.hass!;
+    return daylightSun(
+      {
+        sun: config.sun_entity ? states[config.sun_entity] : undefined,
+        rising: config.sunrise_entity ? states[config.sunrise_entity] : undefined,
+        setting: config.sunset_entity ? states[config.sunset_entity] : undefined,
+      },
+      { sun: states[HOME_SUN], latitude: home.latitude, longitude: home.longitude },
+      now.getTime(),
+    );
+  }
+
+  /** Whether the sun is up for a place right now; `undefined` when nothing can tell (the day look is kept). */
+  private daytimeAt(config: ResolvedConfig, now: Date): boolean | undefined {
+    return isDaytimeNow(this.daylight(config, now), now.getTime());
   }
 
   private locationName(config: ResolvedConfig, weather: HassEntity | undefined): string {
@@ -795,7 +820,7 @@ class HaForecastCard extends LitElement {
       data-index=${index}
       @click=${this.onPickerOption}
     >
-      ${weather ? weatherIcon(weather.state, 22) : nothing}
+      ${weather ? weatherIcon(weather.state, 22, this.daytimeAt(location, this.now)) : nothing}
       <span class="picker-text">
         <span class="picker-place">${this.locationName(location, state)}</span>
         <span class="picker-condition">${weather ? this.conditionLabel(weather) : this.localize("common.unavailable")}</span>
@@ -902,7 +927,7 @@ class HaForecastCard extends LitElement {
             past,
           )
         : dailySlots(data, now, config.days_to_show, this.formatters, this.localize("common.today"), past);
-    const shown = withDaylight(slots, sun);
+    const shown = withDaylight(slots, this.daylight(config, now));
 
     const width = this._width;
     const pastColumns = pastCount(shown);

@@ -3,6 +3,8 @@
  * `[light, dark]` pair, and the renderer picks one from the theme.
  */
 
+import { nightCondition } from "../utils/sun";
+
 export type Pair = readonly [light: string, dark: string];
 
 /** top px, side, offset %, width px, height px, animation delay s, drift duration s. */
@@ -51,6 +53,18 @@ export const EFFECTS: Readonly<Record<string, EffectSpec>> = {
     tint: ["rgba(63,81,181,0.24)", "rgba(63,81,181,0.32)"],
     glow: { kind: "moon", top: -52, side: "r", offset: "2%", size: "135px", color: ["rgba(197,202,233,0.45)", "rgba(197,202,233,0.22)"] },
     stars: 16,
+  },
+  "partlycloudy-night": {
+    tint: ["rgba(63,81,181,0.20)", "rgba(63,81,181,0.28)"],
+    glow: { kind: "moon", top: -48, side: "r", offset: "2%", size: "120px", color: ["rgba(197,202,233,0.40)", "rgba(197,202,233,0.20)"] },
+    stars: 8,
+    clouds: {
+      items: [
+        [-14, "l", 10, 160, 42, 0],
+        [-10, "l", 46, 120, 34, -7],
+      ],
+      color: ["rgba(120,144,156,0.22)", "rgba(140,170,200,0.16)"],
+    },
   },
   partlycloudy: {
     tint: ["rgba(144,164,174,0.18)", "rgba(144,164,174,0.12)"],
@@ -167,6 +181,8 @@ export const EFFECTS: Readonly<Record<string, EffectSpec>> = {
   },
 };
 
-export function effectFor(condition: string | undefined): EffectSpec | undefined {
-  return condition ? EFFECTS[condition] : undefined;
+/** Effect for a condition; `isDaytime === false` swaps sunny and partly cloudy for their night look. */
+export function effectFor(condition: string | undefined, isDaytime?: boolean): EffectSpec | undefined {
+  const shown = nightCondition(condition, isDaytime);
+  return shown ? EFFECTS[shown] : undefined;
 }
