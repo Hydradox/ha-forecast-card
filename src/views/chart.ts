@@ -165,7 +165,7 @@ function dataTable(input: ChartInput, rain: readonly (number | undefined)[], mod
     return `${fmt.number(value, percent ? 0 : input.precipitationUnit === "in" ? 2 : 1)} ${percent ? "%" : input.precipitationUnit}`;
   };
   const condition = (value: string | undefined) => (value ? localize(`conditions.${value}`) : "–");
-  return html`<table class="sr-only">
+  return html`<div class="sr-only"><table>
     <caption>${caption}</caption>
     <thead>
       <tr>
@@ -187,7 +187,7 @@ function dataTable(input: ChartInput, rain: readonly (number | undefined)[], mod
         </tr>`,
       )}
     </tbody>
-  </table>`;
+  </table></div>`;
 }
 
 /** Height of the strip over the chart that holds the sun label; values never use it unless they clash. */

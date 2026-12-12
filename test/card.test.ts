@@ -98,11 +98,11 @@ describe("ha-forecast-card", () => {
     const root = card.shadowRoot!;
     expect(root.querySelectorAll(".now-col")).toHaveLength(1);
     expect(root.querySelector(".row.labels")?.getAttribute("aria-hidden")).toBe("true");
-    const rows = root.querySelectorAll("table.sr-only tbody tr");
+    const rows = root.querySelectorAll(".sr-only table tbody tr");
     expect(rows).toHaveLength(4); // Now + 3 hours
     expect(rows[0].querySelector("th")?.textContent).toBe("Now");
     expect(rows[2].textContent).toContain("0.8 mm");
-    expect(root.querySelector("table.sr-only caption")?.textContent).toContain("Hourly temperature");
+    expect(root.querySelector(".sr-only table caption")?.textContent).toContain("Hourly temperature");
   });
 
   it("pauses the animated effects while the page is hidden", async () => {
