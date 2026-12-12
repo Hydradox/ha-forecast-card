@@ -29,3 +29,11 @@ const KMH_PER_UNIT: Record<string, number> = {
 export function toKmh(value: number, unit: string | undefined): number {
   return value * (KMH_PER_UNIT[unit ?? "km/h"] ?? 1);
 }
+
+const MM_PER_UNIT: Record<string, number> = { mm: 1, cm: 10, in: 25.4 };
+
+/** Multiplier turning a rain amount (or rate: a trailing `/h` is ignored) in `from` into `to`. Unknown units count as mm. */
+export function precipitationFactor(from: string | undefined, to: string | undefined): number {
+  const unit = (value: string | undefined) => MM_PER_UNIT[(value ?? "mm").replace(/\/h$/, "")] ?? 1;
+  return unit(from) / unit(to);
+}

@@ -110,15 +110,18 @@ export function renderChart(input: ChartInput): TemplateResult | typeof nothing 
     temperatureColor(toCelsius(value, input.temperatureUnit), input.thresholds);
 
   const markers = kind === "hourly" ? sunMarkers(sunEvents(slots, input.sun), column, width, fmt) : [];
-  const maxPoints = slots.flatMap((slot, i) => (defined(slot.temperature) ? [{ x: x(i), y: y(slot.temperature), v: slot.temperature }] : []));
-  const minPoints = slots.flatMap((slot, i) => (defined(slot.templow) ? [{ x: x(i), y: y(slot.templow), v: slot.templow }] : []));
+  const maxPoints = slots.flatMap((slot, i) => (defined(slot.temperature) ? [{ x: x(i), y: y(slot.temperature), v: slot.temperature, now: slot.isCurrent }] : []));
+  const minPoints = slots.flatMap((slot, i) => (defined(slot.templow) ? [{ x: x(i), y: y(slot.templow), v: slot.templow, now: slot.isCurrent }] : []));
+
+  const now = slots.findIndex((slot) => slot.isCurrent);
 
   return html`
     <div class="grid" style="width:${width}px; padding-right:${pad}px; --cols:${columns}; --col:${column}px">
-      <div class="row labels">
+      ${now < 0 ? nothing : html`<div class="now-col" aria-hidden="true" style="left:${now * column}px; width:${column}px"></div>`}
+      <div class="row labels" aria-hidden="true">
         ${slots.map((slot) => html`<span class=${slot.isCurrent ? "current" : slot.isPast ? "past" : ""}>${slot.label}</span>`)}
       </div>
-      <div class="row icons">
+      <div class="row icons" aria-hidden="true">
         ${slots.map((slot) => weatherIcon(slot.condition, layout.icon, slot.isDaytime))}
       </div>
       <svg viewBox="0 0 ${width} ${layout.height}" width=${width} height=${layout.height} role="img" aria-label=${ariaLabel(input, range)}>
@@ -133,7 +136,7 @@ export function renderChart(input: ChartInput): TemplateResult | typeof nothing 
         ${minPoints.length
           ? svg`<polyline class="line-min" points=${polyline(minPoints)}/>
               ${minPoints.map((p) => svg`<circle class="dot-min" cx=${p.x} cy=${p.y} r="3"/>
-                <text class="label-min" x=${p.x} y=${p.y + 15}>${fmt.number(p.v)}°</text>`)}`
+                <text class="label-min ${p.now ? "now" : ""}" x=${p.x} y=${p.y + 15}>${fmt.number(p.v)}°</text>`)}`
           : nothing}
         <polyline class="line" points=${polyline(maxPoints)} stroke=${range ? "url(#hfc-gradient)" : "currentColor"}/>
         ${maxPoints.map((p) => {
@@ -142,13 +145,49 @@ export function renderChart(input: ChartInput): TemplateResult | typeof nothing 
           // A value under the sun label drops below its point instead.
           const clash = markers.some((m) => overlaps(m, { left: p.x - text.length * 4.5, right: p.x + text.length * 4.5, top: above - 11, bottom: above + 2 }));
           return svg`<circle class="dot" cx=${p.x} cy=${p.y} r=${layout.radius} stroke=${range ? "url(#hfc-gradient)" : "currentColor"}/>
-            <text class="label" x=${p.x} y=${clash ? p.y + SUN_BELOW : above}>${text}</text>`;
+            <text class="label ${p.now ? "now" : ""}" x=${p.x} y=${clash ? p.y + SUN_BELOW : above}>${text}</text>`;
         })}
         ${markers.map((m) => svg`<g class="sun-label ${m.kind}"><use href=${`#hfc-${m.kind}`} x=${round(m.left)} y="0" width=${SUN_ICON} height=${SUN_ICON}/><text x=${round(m.left + SUN_ICON + 2)} y="11.5">${m.text}</text></g>`)}
       </svg>
-      ${dry ? nothing : html`<div class="row rain">${rain.map((value) => rainLabel(value, mode, input))}</div>`}
+      ${dry ? nothing : html`<div class="row rain" aria-hidden="true">${rain.map((value) => rainLabel(value, mode, input))}</div>`}
+      ${dataTable(input, rain, mode, ariaLabel(input, range))}
     </div>
   `;
+}
+
+/** Text alternative to the drawing (screen readers only): one row per slot with every value shown. */
+function dataTable(input: ChartInput, rain: readonly (number | undefined)[], mode: RainMode, caption: string): TemplateResult {
+  const { slots, kind, fmt, localize, temperatureUnit } = input;
+  const temperature = (value: number | undefined) => (defined(value) ? `${fmt.number(value)}${temperatureUnit}` : "–");
+  const precipitation = (value: number | undefined) => {
+    if (!defined(value)) return "–";
+    const percent = mode === "probability";
+    return `${fmt.number(value, percent ? 0 : input.precipitationUnit === "in" ? 2 : 1)} ${percent ? "%" : input.precipitationUnit}`;
+  };
+  const condition = (value: string | undefined) => (value ? localize(`conditions.${value}`) : "–");
+  return html`<div class="sr-only"><table>
+    <caption>${caption}</caption>
+    <thead>
+      <tr>
+        <th scope="col">${localize("chart.when")}</th>
+        <th scope="col">${localize("chart.condition")}</th>
+        <th scope="col">${localize(kind === "daily" ? "common.max" : "chart.temperature")}</th>
+        ${kind === "daily" ? html`<th scope="col">${localize("common.min")}</th>` : nothing}
+        <th scope="col">${localize("chart.precipitation")}</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${slots.map(
+        (slot, i) => html`<tr>
+          <th scope="row">${slot.label}</th>
+          <td>${condition(slot.condition)}</td>
+          <td>${temperature(slot.temperature)}</td>
+          ${kind === "daily" ? html`<td>${temperature(slot.templow)}</td>` : nothing}
+          <td>${precipitation(rain[i])}</td>
+        </tr>`,
+      )}
+    </tbody>
+  </table></div>`;
 }
 
 /** Height of the strip over the chart that holds the sun label; values never use it unless they clash. */

@@ -50,11 +50,29 @@ describe("geometry helpers", () => {
     expect(rainMode([{ key: "a", label: "", isCurrent: false, probability: 40 }])).toBe("probability");
     expect(rainMode([{ key: "a", label: "", isCurrent: false }])).toBe("none");
   });
+  it("lets a rain sensor in the past count only when the forecast has no amounts", () => {
+    const past = { key: "p", label: "", isCurrent: false, isPast: true, precipitation: 1 };
+    expect(rainMode([past, { key: "a", label: "", isCurrent: false, probability: 40 }])).toBe("probability");
+    expect(rainMode([past, { key: "a", label: "", isCurrent: false }])).toBe("amount");
+  });
   it("converts bearings to compass points", () => {
     expect(cardinal(0)).toBe("N");
     expect(cardinal(112)).toBe("ESE");
     expect(cardinal(-45)).toBe("NW");
     expect(cardinal("sw")).toBe("SW");
     expect(cardinal(undefined)).toBeUndefined();
+  });
+});
+
+describe("hourlySlots rain in Now", () => {
+  it("takes precipitation and probability from the entry of the current hour", () => {
+    const now = new Date("2026-01-01T10:30:00Z");
+    const entries = [
+      { datetime: "2026-01-01T10:00:00Z", precipitation: 1.2, precipitation_probability: 60 },
+      { datetime: "2026-01-01T11:00:00Z", precipitation: 0.4 },
+    ];
+    const [first, second] = hourlySlots(entries, now, 5, fmt, { condition: "rainy", temperature: 12 }, "Now");
+    expect(first).toMatchObject({ isCurrent: true, precipitation: 1.2, probability: 60, temperature: 12 });
+    expect(second.precipitation).toBe(0.4);
   });
 });

@@ -72,6 +72,7 @@ export function pastDailySlots(
   now: Date,
   count: number,
   fmt: Formatters,
+  rain?: ReadonlyMap<number, number>,
 ): Slot[] {
   if (count < 1) return [];
   const today = fmt.dayKey(now);
@@ -82,6 +83,12 @@ export function pastDailySlots(
     const group = days.get(key);
     if (group) group.push(point);
     else days.set(key, [point]);
+  }
+  // Rain of a day: the sum of its recorded hours (see `hourlyRain`).
+  const rainByDay = new Map<string, number>();
+  for (const [hour, amount] of rain ?? []) {
+    const key = fmt.dayKey(new Date(hour));
+    rainByDay.set(key, (rainByDay.get(key) ?? 0) + amount);
   }
   return [...days.entries()]
     .sort(([a], [b]) => (a < b ? -1 : 1))
@@ -97,6 +104,7 @@ export function pastDailySlots(
         temperature: Math.round(peak.value * 10) / 10,
         templow: Math.round(low * 10) / 10,
         condition: conditionAt(weatherStates, peak.time),
+        precipitation: rainByDay.has(key) ? Math.round(rainByDay.get(key)! * 100) / 100 : undefined,
         isDaytime: true,
       };
     });
@@ -113,6 +121,7 @@ export function pastSlots(
   now: Date,
   count: number,
   fmt: Formatters,
+  rain?: ReadonlyMap<number, number>,
 ): Slot[] {
   if (count < 1 || !temperature.length) return [];
   const currentHour = Math.floor(now.getTime() / HOUR_MS) * HOUR_MS;
@@ -139,7 +148,81 @@ export function pastSlots(
       isPast: true,
       temperature: Math.round(value * 10) / 10,
       condition: conditionAt(weatherStates, start + HOUR_MS / 2),
+      precipitation: rain?.get(start),
     });
   }
   return slots;
+}
+
+/**
+ * How a rain sensor reports: `rate` (mm/h, averaged over time), `total` (a counter that grows and resets, so each
+ * hour is the sum of its increases) or `amount` (mm over a fixed period, such as "last hour": averaged).
+ */
+export type RainKind = "rate" | "total" | "amount";
+
+export function rainKind(unit: string | undefined, stateClass: string | undefined): RainKind {
+  if (stateClass === "total" || stateClass === "total_increasing") return "total";
+  return unit?.endsWith("/h") ? "rate" : "amount";
+}
+
+/**
+ * Rain per hour from a sensor's readings (oldest first), for each hour start in `[from, to)`, times `factor`
+ * (unit conversion). Hours the sensor says nothing about are left out, so they show no bar instead of a false zero.
+ */
+export function hourlyRain(points: readonly HistoryPoint[], kind: RainKind, from: number, to: number, factor = 1): Map<number, number> {
+  const result = new Map<number, number>();
+  let first = 0;
+  for (let start = from; start < to; start += HOUR_MS) {
+    const end = start + HOUR_MS;
+    while (first < points.length && points[first].time < start) first++;
+    let last = first;
+    while (last < points.length && points[last].time < end) last++;
+    const before = first > 0 ? points[first - 1] : undefined;
+    const inside = points.slice(first, last);
+    const value = kind === "total" ? increase(before, inside) : kind === "rate" ? timeMean(before, inside, start, end) : mean(before, inside);
+    if (value !== undefined) result.set(start, Math.round(Math.max(value, 0) * factor * 100) / 100);
+  }
+  return result;
+}
+
+const mean = (before: HistoryPoint | undefined, inside: readonly HistoryPoint[]): number | undefined =>
+  inside.length ? inside.reduce((sum, p) => sum + p.value, 0) / inside.length : before?.value;
+
+/** Mean of the value over the hour, each reading holding until the next one. Starts at the first reading if none came before. */
+function timeMean(before: HistoryPoint | undefined, inside: readonly HistoryPoint[], start: number, end: number): number | undefined {
+  let cursor = before ? start : inside[0]?.time;
+  if (cursor === undefined) return undefined;
+  const covered = end - cursor;
+  let value = before?.value;
+  let area = 0;
+  for (const point of inside) {
+    if (value !== undefined) area += value * (point.time - cursor);
+    cursor = point.time;
+    value = point.value;
+  }
+  area += (value as number) * (end - cursor);
+  return covered > 0 ? area / covered : value;
+}
+
+/** Growth of a counter during the hour; a drop is a reset, so the new reading counts from zero. */
+function increase(before: HistoryPoint | undefined, inside: readonly HistoryPoint[]): number | undefined {
+  if (!before && inside.length < 2) return undefined;
+  let previous = before?.value;
+  let total = 0;
+  for (const point of inside) {
+    if (previous !== undefined) total += point.value >= previous ? point.value - previous : point.value;
+    previous = point.value;
+  }
+  return total;
+}
+
+/**
+ * Rain so far in the current hour from the live reading of the sensor: a rate or an amount is taken as it is, a
+ * counter as its growth since the hour began (`before` is its last recorded value, a drop meaning a reset).
+ */
+export function currentHourRain(kind: RainKind, live: unknown, before: HistoryPoint | undefined, factor = 1): number | undefined {
+  const value = finite(live);
+  if (value === undefined) return undefined;
+  const amount = kind === "total" ? (before === undefined ? undefined : value >= before.value ? value - before.value : value) : value;
+  return amount === undefined ? undefined : Math.round(Math.max(amount, 0) * factor * 100) / 100;
 }

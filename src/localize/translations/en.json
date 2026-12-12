@@ -83,6 +83,7 @@
     "humidity_entity": "Humidity sensor",
     "wind_speed_entity": "Wind speed sensor",
     "uv_index_entity": "UV index sensor",
+    "precipitation_entity": "Rain sensor",
     "sun_entity": "Sun entity",
     "sunrise_entity": "Sunrise entity (e.g. Sun2)",
     "sunset_entity": "Sunset entity (e.g. Sun2)",
@@ -142,7 +143,11 @@
     "scroll": "Hourly forecast, scroll to see more",
     "days": "Daily forecast",
     "sunrise": "Sunrise at {time}",
-    "sunset": "Sunset at {time}"
+    "sunset": "Sunset at {time}",
+    "when": "Time",
+    "condition": "Condition",
+    "temperature": "Temperature",
+    "precipitation": "Precipitation"
   },
   "alerts": {
     "levels": {

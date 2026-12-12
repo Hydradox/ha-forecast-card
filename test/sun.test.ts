@@ -4,7 +4,9 @@ import { createTranslator } from "../src/localize";
 import { createFormatters } from "../src/utils/format";
 import { hourlySlots } from "../src/utils/forecast-view";
 import type { ForecastEntry } from "../src/types/weather";
-import { isDaytimeAt, readSun, readSunSources, sunChanged, sunEvents, withDaylight } from "../src/utils/sun";
+import { conditionIcon } from "../src/views/icons";
+import { effectFor } from "../src/effects/specs";
+import { daylightSun, isDaytimeAt, isDaytimeNow, nightCondition, readSun, readSunSources, solarTimes, sunChanged, sunEvents, withDaylight } from "../src/utils/sun";
 import { renderChart } from "../src/views/chart";
 import { parseConfig } from "../src/config";
 
@@ -78,6 +80,11 @@ describe("withDaylight", () => {
     const filled = withDaylight(list, sun);
     // Now, 15, 16 (provider says night), 17 (mid-hour is before 17:51), then after sunset
     expect(filled.map((s) => s.isDaytime)).toEqual([true, true, false, true, false, false, false]);
+  });
+  it("lets configured sun data override the provider's value", () => {
+    const list = slots();
+    list[2] = { ...list[2], isDaytime: false };
+    expect(withDaylight(list, sun, true)[2].isDaytime).toBe(true);
   });
   it("is a no-op without sun data", () => {
     expect(withDaylight(slots(), undefined).every((s) => s.isDaytime === undefined)).toBe(true);
@@ -185,5 +192,79 @@ describe("readSunSources", () => {
 describe("sun config", () => {
   it("accepts any entity for sunrise_entity and sunset_entity", () => {
     expect(parseConfig({ entity: "weather.home", sunrise_entity: "sensor.home_next_rising", sunset_entity: "sensor.home_next_setting" }).sunrise_entity).toBe("sensor.home_next_rising");
+  });
+});
+
+describe("solarTimes", () => {
+  const minutes = (time: number | undefined, iso: string) => Math.abs((time! - Date.parse(iso)) / 60_000);
+  it("finds the next sunrise and sunset of a mid-latitude place", () => {
+    // Madrid on 5 Nov 2026: solar noon is at 11:58 UTC, the day lasts about 10 h 17 min.
+    const madrid = solarTimes(40.4168, -3.7038, Date.parse("2026-11-05T12:00:00Z"))!;
+    expect(minutes(madrid.setting, "2026-11-05T17:07:00Z")).toBeLessThan(3);
+    expect(minutes(madrid.rising, "2026-11-06T06:50:00Z")).toBeLessThan(3);
+    expect(madrid.isUp).toBe(true);
+    expect(solarTimes(40.4168, -3.7038, Date.parse("2026-11-05T21:00:00Z"))!.isUp).toBe(false);
+  });
+  it("works in the southern and eastern hemispheres", () => {
+    const sydney = solarTimes(-33.87, 151.21, Date.parse("2026-11-05T12:00:00Z"))!;
+    expect(minutes(sydney.rising, "2026-11-05T18:50:00Z")).toBeLessThan(3);
+    expect(minutes(sydney.setting, "2026-11-06T08:27:00Z")).toBeLessThan(3);
+    expect(sydney.isUp).toBe(false);
+  });
+  it("keeps only the horizon state in polar day and night", () => {
+    expect(solarTimes(69.65, 18.96, Date.parse("2026-12-21T12:00:00Z"))).toEqual({ rising: undefined, setting: undefined, isUp: false });
+    expect(solarTimes(69.65, 18.96, Date.parse("2026-06-21T23:00:00Z"))).toEqual({ rising: undefined, setting: undefined, isUp: true });
+  });
+  it("gives nothing without usable coordinates", () => {
+    expect(solarTimes(undefined, undefined)).toBeUndefined();
+    expect(solarTimes("40", "-3")).toBeUndefined();
+    expect(solarTimes(95, 0)).toBeUndefined();
+  });
+});
+
+describe("daylightSun", () => {
+  const home = entity("below_horizon", {});
+  const coordinates = { latitude: 40.4168, longitude: -3.7038 };
+  const noon = Date.parse("2026-11-05T12:00:00Z");
+  it("prefers the configured entities, then sun.sun, then the coordinates", () => {
+    const sensor = (state: string) => ({ entity_id: "sensor.x", state, attributes: {}, last_changed: "", last_updated: "" });
+    const configured = { rising: sensor("2026-11-06T07:42:00+00:00"), setting: sensor("2026-11-05T17:51:00+00:00") };
+    expect(daylightSun(configured, { sun: home, ...coordinates }, noon)?.setting).toBe(at(17, 51));
+    expect(daylightSun({}, { sun: home, ...coordinates }, noon)?.isUp).toBe(false);
+    expect(daylightSun({}, coordinates, noon)?.isUp).toBe(true);
+    expect(daylightSun({}, {}, noon)).toBeUndefined();
+  });
+  it("skips a source that cannot tell day from night", () => {
+    const sensor = { entity_id: "sensor.x", state: "2026-11-05T17:51:00+00:00", attributes: {}, last_changed: "", last_updated: "" };
+    expect(daylightSun({ setting: sensor }, coordinates, noon)?.isUp).toBe(true);
+    expect(daylightSun({ sun: entity("unavailable", {}) }, coordinates, noon)?.isUp).toBe(true);
+  });
+});
+
+describe("isDaytimeNow", () => {
+  it("uses the horizon state, else the events", () => {
+    expect(isDaytimeNow({ isUp: false }, at(12))).toBe(false);
+    expect(isDaytimeNow({ rising: at(31, 42), setting: at(17, 51) }, at(20))).toBe(false);
+    expect(isDaytimeNow(undefined, at(12))).toBeUndefined();
+  });
+});
+
+describe("night look", () => {
+  it("swaps only sunny and partly cloudy, and only when it is known to be night", () => {
+    expect(nightCondition("sunny", false)).toBe("clear-night");
+    expect(nightCondition("partlycloudy", false)).toBe("partlycloudy-night");
+    expect(nightCondition("rainy", false)).toBe("rainy");
+    expect(nightCondition("sunny", true)).toBe("sunny");
+    expect(nightCondition("sunny", undefined)).toBe("sunny");
+    expect(nightCondition(undefined, false)).toBeUndefined();
+  });
+  it("picks the matching icon and effect", () => {
+    expect(conditionIcon("partlycloudy", false)).toBe("partlycloudy-night");
+    expect(conditionIcon("sunny", false)).toBe("clear-night");
+    expect(conditionIcon("partlycloudy", true)).toBe("partlycloudy");
+    expect(effectFor("sunny", false)).toBe(effectFor("clear-night"));
+    expect(effectFor("partlycloudy", false)).toBe(effectFor("partlycloudy-night"));
+    expect(effectFor("partlycloudy-night")?.wash).toBeUndefined();
+    expect(effectFor("partlycloudy")).not.toBe(effectFor("partlycloudy", false));
   });
 });

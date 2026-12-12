@@ -83,6 +83,7 @@
     "humidity_entity": "Sensor de humedad",
     "wind_speed_entity": "Sensor de velocidad del viento",
     "uv_index_entity": "Sensor de índice UV",
+    "precipitation_entity": "Sensor de lluvia",
     "sun_entity": "Entidad del sol",
     "sunrise_entity": "Entidad de salida del sol (p. ej. Sun2)",
     "sunset_entity": "Entidad de puesta del sol (p. ej. Sun2)",
@@ -142,7 +143,11 @@
     "scroll": "Previsión por horas, desliza para ver más",
     "days": "Previsión diaria",
     "sunrise": "Amanecer a las {time}",
-    "sunset": "Atardecer a las {time}"
+    "sunset": "Atardecer a las {time}",
+    "when": "Hora",
+    "condition": "Condición",
+    "temperature": "Temperatura",
+    "precipitation": "Precipitación"
   },
   "alerts": {
     "levels": {

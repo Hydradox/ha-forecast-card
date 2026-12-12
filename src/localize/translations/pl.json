@@ -83,6 +83,7 @@
     "humidity_entity": "Czujnik wilgotności",
     "wind_speed_entity": "Czujnik prędkości wiatru",
     "uv_index_entity": "Czujnik indeksu UV",
+    "precipitation_entity": "Czujnik opadów",
     "sun_entity": "Encja słońca",
     "sunrise_entity": "Encja wschodu słońca (np. Sun2)",
     "sunset_entity": "Encja zachodu słońca (np. Sun2)",
@@ -142,7 +143,11 @@
     "scroll": "Prognoza godzinowa, przewiń, aby zobaczyć więcej",
     "days": "Prognoza dzienna",
     "sunrise": "Wschód słońca o {time}",
-    "sunset": "Zachód słońca o {time}"
+    "sunset": "Zachód słońca o {time}",
+    "when": "Czas",
+    "condition": "Warunki",
+    "temperature": "Temperatura",
+    "precipitation": "Opady"
   },
   "alerts": {
     "levels": {

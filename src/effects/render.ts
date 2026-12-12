@@ -3,6 +3,7 @@ import { html, nothing } from "lit";
 import { gusts, hailStones, rainDrops, snowFlakes, stars } from "./particles";
 import type { Cloud, EffectSpec, Pair } from "./specs";
 import { effectFor } from "./specs";
+import { nightCondition } from "../utils/sun";
 
 const pick = (pair: Pair, dark: boolean): string => pair[dark ? 1 : 0];
 
@@ -67,12 +68,12 @@ const cache = new Map<string, TemplateResult>();
 
 /**
  * Decorative layer for a weather condition, drawn behind the card content. The template is
- * built once per condition/theme and reused (particle layouts are seeded, not random).
+ * built once per condition/theme/daylight and reused (particle layouts are seeded, not random).
  */
-export function renderWeatherEffect(condition: string | undefined, dark: boolean): TemplateResult | typeof nothing {
-  const spec = effectFor(condition);
+export function renderWeatherEffect(condition: string | undefined, dark: boolean, isDaytime?: boolean): TemplateResult | typeof nothing {
+  const spec = effectFor(condition, isDaytime);
   if (!spec || !condition) return nothing;
-  const key = `${condition}|${dark}`;
+  const key = `${nightCondition(condition, isDaytime)}|${dark}`;
   let template = cache.get(key);
   if (!template) cache.set(key, (template = build(spec, dark)));
   return template;

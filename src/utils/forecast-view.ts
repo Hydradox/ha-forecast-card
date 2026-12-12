@@ -40,8 +40,11 @@ export function hourlySlots(
     .filter((entry) => new Date(entry.datetime).getTime() > currentHour)
     .slice(0, Math.max(count - 1, 0))
     .map<Slot>((entry) => ({ ...toSlot(entry, fmt.hour(new Date(entry.datetime)), false), start: Date.parse(entry.datetime) }));
+  // "Now" shows the live conditions but takes the rain of the forecast entry covering the current hour, if there is one.
+  const covering = (entries ?? []).find((entry) => Math.floor(new Date(entry.datetime).getTime() / HOUR_MS) * HOUR_MS === currentHour);
+  const rain = { precipitation: covering?.precipitation, probability: covering?.precipitation_probability };
   // `count` limits Now + forecast; recorded hours come on top, before them.
-  return [...past, ...[{ key: "now", label: nowLabel, isCurrent: true, start: currentHour, ...current }, ...upcoming].slice(0, count)];
+  return [...past, ...[{ key: "now", label: nowLabel, isCurrent: true, start: currentHour, ...rain, ...current }, ...upcoming].slice(0, count)];
 }
 
 /** Today (labelled) and the following days. */
@@ -104,9 +107,11 @@ export type RainMode = "amount" | "probability" | "none";
 
 /** Prefer amounts; fall back to probability when the integration only provides that. */
 export function rainMode(slots: readonly Slot[]): RainMode {
-  if (slots.some((slot) => defined(slot.precipitation))) return "amount";
-  if (slots.some((slot) => defined(slot.probability))) return "probability";
-  return "none";
+  // The forecast decides; recorded hours (a rain sensor) only count when the forecast has nothing to show.
+  const ahead = slots.filter((slot) => !slot.isPast);
+  if (ahead.some((slot) => defined(slot.precipitation))) return "amount";
+  if (ahead.some((slot) => defined(slot.probability))) return "probability";
+  return slots.some((slot) => defined(slot.precipitation)) ? "amount" : "none";
 }
 
 export function rainValue(slot: Slot, mode: RainMode): number | undefined {

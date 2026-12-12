@@ -83,6 +83,7 @@
     "humidity_entity": "Luftfeuchtigkeitssensor",
     "wind_speed_entity": "Windgeschwindigkeitssensor",
     "uv_index_entity": "UV-Index-Sensor",
+    "precipitation_entity": "Niederschlagssensor",
     "sun_entity": "Sonnen-Entität",
     "sunrise_entity": "Sonnenaufgang-Entität (z. B. Sun2)",
     "sunset_entity": "Sonnenuntergang-Entität (z. B. Sun2)",
@@ -142,7 +143,11 @@
     "scroll": "Stündliche Vorhersage, scrollen für mehr",
     "days": "Tägliche Vorhersage",
     "sunrise": "Sonnenaufgang um {time}",
-    "sunset": "Sonnenuntergang um {time}"
+    "sunset": "Sonnenuntergang um {time}",
+    "when": "Zeit",
+    "condition": "Wetter",
+    "temperature": "Temperatur",
+    "precipitation": "Niederschlag"
   },
   "alerts": {
     "levels": {

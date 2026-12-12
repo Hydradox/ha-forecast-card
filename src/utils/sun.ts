@@ -93,14 +93,15 @@ export function isDaytimeAt(sun: SunTimes, time: number): boolean | undefined {
 }
 
 /**
- * Fills `isDaytime` where the forecast left it out (most hourly providers do), so a clear hour after sunset
- * shows the moon. Entries that carry their own value are kept; recorded hours are filled too.
+ * Fills `isDaytime` so a clear hour after sunset shows the moon; recorded hours are filled too. With `override`
+ * (sun data the user configured) it replaces the provider's own value; otherwise entries that carry one keep it
+ * and only the missing ones (most hourly providers leave it out) are filled.
  */
-export function withDaylight(slots: readonly Slot[], sun: SunTimes | undefined): Slot[] {
+export function withDaylight(slots: readonly Slot[], sun: SunTimes | undefined, override = false): Slot[] {
   if (!sun) return [...slots];
   return slots.map((slot) => {
-    if (slot.isDaytime !== undefined || !Number.isFinite(slot.start)) return slot;
-    const daytime = slot.isCurrent && sun.isUp !== undefined ? sun.isUp : isDaytimeAt(sun, slot.start! + HOUR_MS / 2);
+    if ((!override && slot.isDaytime !== undefined) || !Number.isFinite(slot.start)) return slot;
+    const daytime = slot.isCurrent && sun.isUp !== undefined ? sun.isUp : isDaytimeAt(sun, slot.start!);
     return daytime === undefined ? slot : { ...slot, isDaytime: daytime };
   });
 }
@@ -126,4 +127,90 @@ export function sunEvents(slots: readonly Slot[], sun: SunTimes | undefined): Su
     }
   }
   return events.sort((a, b) => a.time - b.time);
+}
+
+/** Conditions that have a night look: a clear sky shows the moon, a partly cloudy one a moon behind a cloud. */
+const NIGHT_VARIANT: Readonly<Record<string, string>> = { sunny: "clear-night", partlycloudy: "partlycloudy-night" };
+
+/** `condition`, or its night variant when it is known to be night (`isDaytime === false`). Unknown daylight keeps the day look. */
+export function nightCondition(condition: string | undefined, isDaytime: boolean | undefined): string | undefined {
+  return condition && isDaytime === false ? (NIGHT_VARIANT[condition] ?? condition) : condition;
+}
+
+/** Whether the sun is up at `now`, from `sun.isUp` when known, otherwise from its events. `undefined` when unknown. */
+export function isDaytimeNow(sun: SunTimes | undefined, now: number): boolean | undefined {
+  return sun ? (sun.isUp ?? isDaytimeAt(sun, now)) : undefined;
+}
+
+/** Enough to tell day from night: the horizon state, or both events (one event alone says nothing about the other side). */
+export const canTellDaylight = (sun: SunTimes | undefined): sun is SunTimes =>
+  !!sun && (sun.isUp !== undefined || (sun.rising !== undefined && sun.setting !== undefined));
+
+const RAD = Math.PI / 180;
+const UNIX_EPOCH_JD = 2440587.5;
+const J2000 = 2451545;
+
+/** Sun on one solar day: rise and set (ms), or `always` when it never sets (true) or never rises (false). */
+interface SolarDay {
+  rise?: number;
+  set?: number;
+  always?: boolean;
+}
+
+/** NOAA "sunrise equation" for solar day `n` (days since J2000 at the given longitude). Accurate to about a minute. */
+function solarDay(n: number, latitude: number, longitude: number): SolarDay {
+  const mean = n - longitude / 360;
+  const anomaly = (357.5291 + 0.98560028 * mean) % 360;
+  const center = 1.9148 * Math.sin(anomaly * RAD) + 0.02 * Math.sin(2 * anomaly * RAD) + 0.0003 * Math.sin(3 * anomaly * RAD);
+  const lambda = (anomaly + center + 180 + 102.9372) % 360;
+  const transit = J2000 + mean + 0.0053 * Math.sin(anomaly * RAD) - 0.0069 * Math.sin(2 * lambda * RAD);
+  const sinDeclination = Math.sin(lambda * RAD) * Math.sin(23.4397 * RAD);
+  const cosDeclination = Math.sqrt(1 - sinDeclination ** 2);
+  // -0.833°: the sun's upper limb at the horizon, refraction included.
+  const cosHour = (Math.sin(-0.833 * RAD) - Math.sin(latitude * RAD) * sinDeclination) / (Math.cos(latitude * RAD) * cosDeclination);
+  if (cosHour < -1) return { always: true };
+  if (cosHour > 1) return { always: false };
+  const half = Math.acos(cosHour) / (2 * Math.PI);
+  const ms = (jd: number) => (jd - UNIX_EPOCH_JD) * DAY_MS;
+  return { rise: ms(transit - half), set: ms(transit + half) };
+}
+
+/**
+ * Sun times worked out from coordinates alone, for when no sun entity is available. Same shape as `readSun`:
+ * the next sunrise and sunset (dropped when more than 26 h away, as in polar day or night) and the horizon state.
+ * A few trigonometric calls, so it is cheap to run on every render.
+ */
+export function solarTimes(latitude: unknown, longitude: unknown, now: number = Date.now()): SunTimes | undefined {
+  if (typeof latitude !== "number" || typeof longitude !== "number" || !Number.isFinite(latitude + longitude)) return undefined;
+  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return undefined;
+  const today = Math.ceil((now / DAY_MS) + UNIX_EPOCH_JD - J2000 + 0.0008);
+  const days = [-2, -1, 0, 1, 2].map((offset) => solarDay(today + offset, latitude, longitude));
+  const events = days
+    .flatMap((day) => [day.rise === undefined ? undefined : { time: day.rise, up: true }, day.set === undefined ? undefined : { time: day.set, up: false }])
+    .filter((event): event is { time: number; up: boolean } => !!event)
+    .sort((a, b) => a.time - b.time);
+  const last = events.filter((event) => event.time <= now).at(-1);
+  const isUp = last ? last.up : days[2].always;
+  const next = (up: boolean) => events.find((event) => event.up === up && event.time > now && event.time - now <= MAX_DISTANCE_MS)?.time;
+  const rising = next(true);
+  const setting = next(false);
+  if (isUp === undefined && rising === undefined && setting === undefined) return undefined;
+  return { rising, setting, isUp };
+}
+
+/**
+ * The sun data that decides day or night, from the most to the least specific source: the entities chosen in the
+ * config, Home Assistant's own `sun.sun`, then the Home Assistant coordinates. The first one that can tell wins.
+ */
+export function daylightSun(
+  sources: SunSources,
+  fallback: { sun?: HassEntity; latitude?: unknown; longitude?: unknown },
+  now: number = Date.now(),
+): SunTimes | undefined {
+  const explicit = readSunSources(sources, now);
+  if (canTellDaylight(explicit)) return explicit;
+  const home = readSun(fallback.sun, now);
+  if (canTellDaylight(home)) return home;
+  const computed = solarTimes(fallback.latitude, fallback.longitude, now);
+  return canTellDaylight(computed) ? computed : undefined;
 }

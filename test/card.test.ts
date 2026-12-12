@@ -92,6 +92,32 @@ describe("ha-forecast-card", () => {
     expect(root.querySelectorAll(".bar")).toHaveLength(1);
   });
 
+  it("highlights the Now column and offers the chart as a table for assistive technology", async () => {
+    const { hass } = makeHass({ hourly: nextHours(), daily: nextDays() });
+    const card = await mount(hass);
+    const root = card.shadowRoot!;
+    expect(root.querySelectorAll(".now-col")).toHaveLength(1);
+    expect(root.querySelector(".row.labels")?.getAttribute("aria-hidden")).toBe("true");
+    const rows = root.querySelectorAll(".sr-only table tbody tr");
+    expect(rows).toHaveLength(4); // Now + 3 hours
+    expect(rows[0].querySelector("th")?.textContent).toBe("Now");
+    expect(rows[2].textContent).toContain("0.8 mm");
+    expect(root.querySelector(".sr-only table caption")?.textContent).toContain("Hourly temperature");
+  });
+
+  it("pauses the animated effects while the page is hidden", async () => {
+    const { hass } = makeHass({ hourly: nextHours(), daily: nextDays() });
+    const card = await mount(hass);
+    expect(card.hasAttribute("data-fx-paused")).toBe(false);
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(card.hasAttribute("data-fx-paused")).toBe(true);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(card.hasAttribute("data-fx-paused")).toBe(false);
+    hidden.mockRestore();
+  });
+
   it("switches to the daily view with max and min lines", async () => {
     const { hass } = makeHass({ hourly: nextHours(), daily: nextDays() });
     const card = await mount(hass);
@@ -194,6 +220,55 @@ describe("ha-forecast-card", () => {
     const { hass } = makeHass({ hourly: nextHours(), daily: nextDays() });
     const card = await mount(hass, { show_name: false });
     expect(card.shadowRoot!.querySelector(".secondary")).toBeNull();
+  });
+});
+
+describe("night look", () => {
+  const sunEntity = (state: string) => ({ entity_id: "sun.sun", state, attributes: {}, last_changed: "", last_updated: "" });
+  const icon = (card: Card) => card.shadowRoot!.querySelector(".condition use")?.getAttribute("href");
+
+  it("shows the moon behind a cloud and the night effect when sun.sun is below the horizon, with no sun config", async () => {
+    const { hass } = makeHass({ hourly: nextHours(), daily: nextDays() });
+    hass.states["sun.sun"] = sunEntity("below_horizon");
+    const card = await mount(hass);
+    expect(icon(card)).toBe("#hfc-partlycloudy-night");
+    expect(card.shadowRoot!.querySelector(".glow-moon")).not.toBeNull();
+    expect(card.shadowRoot!.querySelector(".washed")).toBeNull();
+  });
+
+  it("keeps the day look above the horizon", async () => {
+    const { hass } = makeHass({ hourly: nextHours(), daily: nextDays() });
+    hass.states["sun.sun"] = sunEntity("above_horizon");
+    const card = await mount(hass);
+    expect(icon(card)).toBe("#hfc-partlycloudy");
+    expect(card.shadowRoot!.querySelector(".washed")).not.toBeNull();
+  });
+
+  it("works it out from the Home Assistant coordinates without any sun entity", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-21T12:00:00Z")); // polar night in Tromsø
+      const { hass } = makeHass({ hourly: [], daily: [] });
+      Object.assign(hass.config, { latitude: 69.65, longitude: 18.96 });
+      const card = await mount(hass);
+      expect(icon(card)).toBe("#hfc-partlycloudy-night");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the day look when nothing can tell", async () => {
+    const { hass } = makeHass({ hourly: nextHours(), daily: nextDays() });
+    expect(icon(await mount(hass))).toBe("#hfc-partlycloudy");
+  });
+
+  it("re-renders when sun.sun flips", async () => {
+    const { hass } = makeHass({ hourly: nextHours(), daily: nextDays() });
+    hass.states["sun.sun"] = sunEntity("above_horizon");
+    const card = await mount(hass);
+    card.hass = { ...hass, states: { ...hass.states, "sun.sun": sunEntity("below_horizon") } } as HomeAssistant;
+    await card.updateComplete;
+    expect(icon(card)).toBe("#hfc-partlycloudy-night");
   });
 });
 

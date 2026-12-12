@@ -25,15 +25,16 @@ import type { WeatherAlert } from "./utils/alerts";
 import { ALERT_DEFAULTS, alertSources, collectAlerts, formatWindow } from "./utils/alerts";
 import type { Formatters } from "./utils/format";
 import { createFormatters } from "./utils/format";
-import { cardinal, dailySlots, defined, hourlySlots } from "./utils/forecast-view";
-import { pastDailySlots, pastSlots as pastHourlySlots, toPoints } from "./utils/history";
+import { cardinal, dailySlots, defined, hourlySlots, type Slot } from "./utils/forecast-view";
+import { currentHourRain, hourlyRain, pastDailySlots, pastSlots as pastHourlySlots, rainKind, toPoints } from "./utils/history";
 import { cameraFrame, hasCamera } from "./utils/camera";
 import { dialogOf } from "./utils/dom";
 import { ensureCameraStream, supportsStream } from "./utils/camera-stream";
 import { LEVEL_KEYS, getLevel } from "./utils/scales";
-import { readSunSources, sunChanged, withDaylight } from "./utils/sun";
+import type { SunTimes } from "./utils/sun";
+import { canTellDaylight, daylightSun, isDaytimeNow, readSunSources, sunChanged, withDaylight } from "./utils/sun";
 import { resolveThresholds } from "./utils/temperature";
-import { convertTemperature, toKmh } from "./utils/units";
+import { convertTemperature, precipitationFactor, toKmh } from "./utils/units";
 import { renderAlerts } from "./views/alerts";
 import { renderCameraPanel, renderCameraStrip } from "./views/camera";
 import type { MetricView } from "./views/attributes";
@@ -49,6 +50,8 @@ type View = ForecastView;
 type Tab = View | "camera";
 /** The chart or camera panel that slides when the tab changes (the ghost copy is excluded). */
 /** Fade of the location list; keep in sync with `picker-out` in `card.styles.ts`. */
+/** Home Assistant's own Sun entity: the day or night source when none is configured. */
+const HOME_SUN = "sun.sun";
 const PICKER_FADE_MS = 250;
 const SLIDE_CONTENT = ".scroller:not(.ghost), .cam-panel:not(.ghost)";
 
@@ -98,8 +101,11 @@ class HaForecastCard extends LitElement {
   private readonly daily = new ForecastSubscription(this);
   private readonly history = new HistoryController(this);
   private readonly cameraRefresh = new CameraRefresh(this);
-  /** What the hourly scroller was last positioned for (see `alignToNow`). */
+  /** What the scroller was last positioned for, and the element it was done on (see `alignToNow`). */
   private alignedKey?: string;
+  private alignedScroller?: HTMLElement;
+  /** Last scroll position the user left each view at, to put it back when the browser or a re-render resets it. */
+  private scrollMemory = new Map<string, number>();
   private localize: Translate = createTranslator(undefined);
   private formatters: Formatters = createFormatters(undefined);
   private i18nKey: string | undefined;
@@ -192,16 +198,28 @@ class HaForecastCard extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     window.addEventListener(PREVIEW_EVENT, this.onPreviewLocation);
-    // Effects only animate while the card is on screen.
+    // Effects only animate while the card is on screen and the page is visible.
+    this.onPageVisibility();
+    document.addEventListener("visibilitychange", this.onPageVisibility);
     if (typeof IntersectionObserver !== "undefined") {
-      this.visibility ??= new IntersectionObserver(([entry]) => this.toggleAttribute("data-fx-paused", !entry.isIntersecting));
+      this.visibility ??= new IntersectionObserver(([entry]) => {
+        this.onScreen = entry.isIntersecting;
+        this.syncFxPaused();
+      });
       this.visibility.observe(this);
     }
+  }
+
+  private onScreen = true;
+  private onPageVisibility = (): void => this.syncFxPaused();
+  private syncFxPaused(): void {
+    this.toggleAttribute("data-fx-paused", !this.onScreen || document.hidden);
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     window.removeEventListener(PREVIEW_EVENT, this.onPreviewLocation);
+    document.removeEventListener("visibilitychange", this.onPageVisibility);
     this.visibility?.disconnect();
     this.closePicker();
     clearTimeout(this.pickerTimer);
@@ -224,7 +242,7 @@ class HaForecastCard extends LitElement {
     if (previous.themes?.darkMode !== this.hass.themes?.darkMode) return true;
     const { sun_entity, sunrise_entity, sunset_entity } = this._config;
     return this.watchedEntities().some((id) =>
-      id === sun_entity || id === sunrise_entity || id === sunset_entity ? sunChanged(previous.states[id], this.hass!.states[id]) : previous.states[id] !== this.hass!.states[id],
+      id === sun_entity || id === sunrise_entity || id === sunset_entity || id === HOME_SUN ? sunChanged(previous.states[id], this.hass!.states[id]) : previous.states[id] !== this.hass!.states[id],
     );
   }
 
@@ -265,7 +283,7 @@ class HaForecastCard extends LitElement {
     this.daily.configure(this.hass, config.entity, "daily");
     this.history.configure(
       this.hass,
-      [config.entity, config.temperature_entity].filter((id): id is string => !!id),
+      [config.entity, config.temperature_entity, config.precipitation_entity].filter((id): id is string => !!id),
       // Window covering both views: the hours back, and whole days (plus today, for the day boundary).
       Math.max(config.history_hours, config.history_days > 0 ? (config.history_days + 1) * 24 : 0),
       now,
@@ -344,13 +362,27 @@ class HaForecastCard extends LitElement {
   private alignToNow(): void {
     const scroller = this.renderRoot.querySelector<HTMLElement>(".scroller:not(.ghost)");
     const grid = scroller?.querySelector<HTMLElement>(".grid");
-    if (!scroller || !grid) return;
+    // Hidden (a background tab, a collapsed view): there is no layout to measure, and the browser may have
+    // reset the scroll position. Keep what we know and restore it once it is visible again.
+    if (!scroller || !grid || !scroller.clientWidth || this._width <= 0) return;
     const past = Number(scroller.dataset.past ?? 0);
     const column = parseFloat(grid.style.getPropertyValue("--col")) || 0;
     const key = `${this.renderedView}|${past}|${Math.round(this._width)}`;
-    if (key === this.alignedKey) return;
+    const remembered = this.scrollMemory.get(key);
+    if (key === this.alignedKey) {
+      // Same layout, but the scroll position was lost (the chart element was rebuilt, or the browser reset it
+      // while the page was suspended): put it back instead of showing the start of the history.
+      if (remembered !== undefined && Math.abs(scroller.scrollLeft - remembered) > 1) {
+        scroller.scrollLeft = remembered;
+        this.syncEdges(scroller);
+      }
+      this.alignedScroller = scroller;
+      return;
+    }
     this.alignedKey = key;
+    this.alignedScroller = scroller;
     scroller.scrollLeft = past ? column * past : 0;
+    this.scrollMemory.set(key, scroller.scrollLeft);
     this.syncEdges(scroller);
   }
 
@@ -383,7 +415,9 @@ class HaForecastCard extends LitElement {
       c.humidity_entity,
       c.wind_speed_entity,
       c.uv_index_entity,
+      c.precipitation_entity,
       c.sun_entity,
+      HOME_SUN,
       c.sunrise_entity,
       c.sunset_entity,
       c.camera_entity,
@@ -594,7 +628,10 @@ class HaForecastCard extends LitElement {
   };
 
   private onScroll(event: Event): void {
-    this.syncEdges(event.currentTarget as HTMLElement);
+    const el = event.currentTarget as HTMLElement;
+    this.syncEdges(el);
+    // A hidden scroller reports 0: that is the browser resetting it, not the user scrolling.
+    if (el.clientWidth && el === this.alignedScroller && this.alignedKey) this.scrollMemory.set(this.alignedKey, el.scrollLeft);
   }
 
   private syncEdges(el: HTMLElement): void {
@@ -620,10 +657,11 @@ class HaForecastCard extends LitElement {
     const view = this.renderedView;
     const metrics = this.metrics(weather);
     const dark = !!this.hass.themes?.darkMode;
+    const daytime = this.daytimeAt(config, now);
 
     return html`
       <ha-card>
-        ${config.weather_effects ? renderWeatherEffect(weather.state, dark) : nothing} ${renderFestivityLayers(this.festivity, dark)} ${iconSprite} ${this.renderHeader(weather, current, now, dark)} ${this.renderAlertBanner(now)}
+        ${config.weather_effects ? renderWeatherEffect(weather.state, dark, daytime) : nothing} ${renderFestivityLayers(this.festivity, dark)} ${iconSprite} ${this.renderHeader(weather, current, now, dark, daytime)} ${this.renderAlertBanner(now)}
         ${camera && config.camera_layout === "strip" ? this.renderCameraStrip() : nothing}
         ${this.renderTabs(tabs, view)}
         ${view === "camera"
@@ -699,6 +737,7 @@ class HaForecastCard extends LitElement {
     temperature: number | undefined,
     now: Date,
     dark: boolean,
+    daytime: boolean | undefined,
   ): TemplateResult {
     const config = this._config!;
     const fmt = this.formatters;
@@ -744,12 +783,31 @@ class HaForecastCard extends LitElement {
             @click=${this.onCardTap}
             @keydown=${this.onCardTap}
           >
-            <div class="condition">${weatherIcon(weather.state, 24)}<span class="state">${this.conditionLabel(weather)}</span></div>
+            <div class="condition">${weatherIcon(weather.state, 24, daytime)}<span class="state">${this.conditionLabel(weather)}</span></div>
             ${range ? html`<span class="range">${range}</span>` : nothing}
           </div>
         </div>
       </div>
     `;
+  }
+
+  /** What tells day from night for a place: its sun entities, then `sun.sun`, then the Home Assistant coordinates. */
+  private daylight(config: ResolvedConfig, now: Date): SunTimes | undefined {
+    const { states, config: home } = this.hass!;
+    return daylightSun(
+      {
+        sun: config.sun_entity ? states[config.sun_entity] : undefined,
+        rising: config.sunrise_entity ? states[config.sunrise_entity] : undefined,
+        setting: config.sunset_entity ? states[config.sunset_entity] : undefined,
+      },
+      { sun: states[HOME_SUN], latitude: home.latitude, longitude: home.longitude },
+      now.getTime(),
+    );
+  }
+
+  /** Whether the sun is up for a place right now; `undefined` when nothing can tell (the day look is kept). */
+  private daytimeAt(config: ResolvedConfig, now: Date): boolean | undefined {
+    return isDaytimeNow(this.daylight(config, now), now.getTime());
   }
 
   private locationName(config: ResolvedConfig, weather: HassEntity | undefined): string {
@@ -795,7 +853,7 @@ class HaForecastCard extends LitElement {
       data-index=${index}
       @click=${this.onPickerOption}
     >
-      ${weather ? weatherIcon(weather.state, 22) : nothing}
+      ${weather ? weatherIcon(weather.state, 22, this.daytimeAt(location, this.now)) : nothing}
       <span class="picker-text">
         <span class="picker-place">${this.locationName(location, state)}</span>
         <span class="picker-condition">${weather ? this.conditionLabel(weather) : this.localize("common.unavailable")}</span>
@@ -872,7 +930,7 @@ class HaForecastCard extends LitElement {
 
     const past =
       this.history.data && (view === "hourly" ? config.history_hours : config.history_days) > 0
-        ? this.pastSlots(view, weather, forecastUnit, now)
+        ? this.pastSlots(view, weather, forecastUnit, precipitationUnit, now)
         : [];
     const states = this.hass!.states;
     const sun =
@@ -886,7 +944,7 @@ class HaForecastCard extends LitElement {
             now.getTime(),
           )
         : undefined;
-    const slots =
+    const forecastSlots =
       view === "hourly"
         ? hourlySlots(
             data,
@@ -902,7 +960,19 @@ class HaForecastCard extends LitElement {
             past,
           )
         : dailySlots(data, now, config.days_to_show, this.formatters, this.localize("common.today"), past);
-    const shown = withDaylight(slots, sun);
+    const slots = view === "hourly" ? this.withSensorRain(forecastSlots, precipitationUnit, now) : forecastSlots;
+    // Sun data the user configured beats the provider's `is_daytime`; the Home Assistant sun and coordinates do not.
+    const configured = readSunSources(
+      {
+        sun: config.sun_entity ? states[config.sun_entity] : undefined,
+        rising: config.sunrise_entity ? states[config.sunrise_entity] : undefined,
+        setting: config.sunset_entity ? states[config.sunset_entity] : undefined,
+      },
+      now.getTime(),
+    );
+    const shown = canTellDaylight(configured)
+      ? withDaylight(slots, configured, true)
+      : withDaylight(slots, this.daylight(config, now));
 
     const width = this._width;
     const pastColumns = pastCount(shown);
@@ -941,7 +1011,7 @@ class HaForecastCard extends LitElement {
   }
 
   /** Recorded hours before "Now": the temperature sensor when configured, else the weather entity itself. */
-  private pastSlots(view: View, weather: HassEntity, forecastUnit: string, now: Date) {
+  private pastSlots(view: View, weather: HassEntity, forecastUnit: string, precipitationUnit: string, now: Date) {
     const config = this._config!;
     const data = this.history.data!;
     const sensor = config.temperature_entity;
@@ -950,9 +1020,46 @@ class HaForecastCard extends LitElement {
     const points = useSensor ? toPoints(data[sensor], "state") : toPoints(weatherStates, "attribute");
     const from = useSensor ? this.temperatureUnit(weather) : forecastUnit;
     const converted = points.map((p) => ({ ...p, value: convertTemperature(p.value, from, forecastUnit) }));
+    const rain = this.pastRain(precipitationUnit, now);
     return view === "hourly"
-      ? pastHourlySlots(converted, weatherStates, now, config.history_hours, this.formatters)
-      : pastDailySlots(converted, weatherStates, now, config.history_days, this.formatters);
+      ? pastHourlySlots(converted, weatherStates, now, config.history_hours, this.formatters, rain)
+      : pastDailySlots(converted, weatherStates, now, config.history_days, this.formatters, rain);
+  }
+
+  /** The rain sensor's recorded history, with what is needed to read it in the chart's unit. `undefined` without data. */
+  private rainSensor(precipitationUnit: string) {
+    const id = this._config!.precipitation_entity;
+    const data = id && this.history.data ? this.history.data[id] : undefined;
+    const points = toPoints(data, "state");
+    if (!id || !points.length) return undefined;
+    const state = this.hass!.states[id];
+    const unit = state?.attributes.unit_of_measurement as string | undefined;
+    return {
+      points,
+      live: state?.state,
+      kind: rainKind(unit, state?.attributes.state_class as string | undefined),
+      factor: precipitationFactor(unit, precipitationUnit),
+    };
+  }
+
+  /** Rain per recorded hour from `precipitation_entity`, in the unit the chart shows. */
+  private pastRain(precipitationUnit: string, now: Date): Map<number, number> | undefined {
+    const sensor = this.rainSensor(precipitationUnit);
+    if (!sensor) return undefined;
+    const hour = 3_600_000;
+    const from = Math.floor(sensor.points[0].time / hour) * hour;
+    return hourlyRain(sensor.points, sensor.kind, from, Math.floor(now.getTime() / hour) * hour, sensor.factor);
+  }
+
+  /** "Now" takes the rain from the sensor (its live reading) when there is one, instead of the forecast's. */
+  private withSensorRain(slots: Slot[], precipitationUnit: string, now: Date): Slot[] {
+    const sensor = this.rainSensor(precipitationUnit);
+    const index = slots.findIndex((slot) => slot.isCurrent);
+    if (!sensor || index < 0) return slots;
+    const hour = Math.floor(now.getTime() / 3_600_000) * 3_600_000;
+    const before = sensor.points.filter((point) => point.time <= hour).at(-1);
+    const rain = currentHourRain(sensor.kind, sensor.live, before, sensor.factor);
+    return rain === undefined ? slots : slots.map((slot, i) => (i === index ? { ...slot, precipitation: rain } : slot));
   }
 
   private metrics(weather: HassEntity): MetricView[] {

@@ -102,7 +102,8 @@ Only the selected place subscribes to forecasts and history or loads its camera;
 | `humidity_entity` | entity id | | Sensor for humidity. Tapping the value opens the sensor's history. |
 | `wind_speed_entity` | entity id | | Sensor for wind speed (its unit is respected). Tapping the value opens the sensor's history. |
 | `uv_index_entity` | entity id | | Sensor for the UV index. Tapping the value opens the sensor's history. |
-| `sun_entity` | `sun.*` | | Home Assistant's [Sun](https://www.home-assistant.io/integrations/sun/) entity (`sun.sun`). Marks the next sunrise or sunset on the hourly chart (dashed line with its time) and shows the moon instead of the sun on clear hours after dark. Set per place: the Sun integration follows the Home Assistant location, so leave it out for places elsewhere. |
+| `precipitation_entity` | entity id | | Rain sensor. Its recorder history draws the rain bars of the past hours and days, which the weather entity does not record (without it, those columns have no bars). See [Rain history](#rain-history). |
+| `sun_entity` | `sun.*` | | Home Assistant's [Sun](https://www.home-assistant.io/integrations/sun/) entity (`sun.sun`). Marks the next sunrise or sunset on the hourly chart (dashed line with its time) and tells day from night (see [Day and night](#day-and-night)). Set per place: the Sun integration follows the Home Assistant location, so leave it out for places elsewhere. |
 | `sunrise_entity` / `sunset_entity` | entity | | Sunrise and sunset from any entity whose state is a timestamp, such as the **Rising** and **Setting** sensors of [Sun2](https://github.com/pnbruckner/ha-sun2), or a template sensor. They override the values of `sun_entity`, which is not needed then: Home Assistant allows only one Sun entity, so use these for other places. |
 | `cold_threshold` | number | `0` °C / `32` °F | At or below this the colour is fully cold. |
 | `hot_threshold` | number | `35` °C / `95` °F | At or above this the colour is fully hot. Must be greater than `cold_threshold`. |
@@ -125,13 +126,14 @@ Thresholds are in your Home Assistant temperature unit. Actions support `more-in
 - [Sunrise and sunset](#sunrise-and-sunset) on the hourly chart, from Home Assistant's Sun integration or Sun2.
 - [Camera](#camera): a tab or an expandable strip, with live stream when the camera supports it.
 - [Weather alerts](#alerts) from Meteoalarm, NWS, Environment Canada or any sensor.
-- Animated weather effects and [seasonal decoration](#festivities).
+- Animated weather effects and [seasonal decoration](#festivities). They stop when the card is off screen or the page is hidden, and are disabled with `prefers-reduced-motion`.
+- Accessible: the chart comes with a text table for screen readers, and the "Now" / "Today" column is highlighted.
 - Visual editor for every option (YAML works too). Follows your theme, locale and units.
 - Languages: English, Spanish, Dutch, German, French, Italian, Polish, Swedish, Danish, Norwegian and Portuguese.
 
 ### Sunrise and sunset
 
-On the hourly chart, a dashed line with its time marks each sunrise and sunset, and clear hours after dark show the moon instead of the sun. Both come from entities you choose; without them the card draws neither.
+On the hourly chart, a dashed line with its time marks each sunrise and sunset. They come from entities you choose; without them the card draws no lines (day and night still work, see [Day and night](#day-and-night)).
 
 ```yaml
 # Home Assistant's Sun integration
@@ -147,6 +149,27 @@ sunset_entity: sensor.home_setting # Sun2 "Setting" sensor
 - **Precedence.** `sunrise_entity` and `sunset_entity` override the matching value of `sun_entity`, which can be left out.
 - **Both events recommended.** With one of them and no `sun_entity`, the day or night of the hours beyond it is not known.
 - Polar day or night (an event more than 26 hours away) is ignored.
+
+### Rain history
+
+A weather entity does not record rain (it only comes with the forecast), so past hours and days have no bars unless you point `precipitation_entity` at a rain sensor. The card reads its recorder history, and how it counts depends on the sensor:
+
+- **Rate** (unit ending in `/h`, such as `mm/h`): averaged over each hour.
+- **Growing total** (`state_class: total` or `total_increasing`, such as a daily rain counter): each hour is the increase in the counter; a drop counts as a reset.
+- **Amount** (`mm` or `in` without those): the average of the readings in each hour, so use a sensor that reports the rain of a fixed recent period.
+
+The unit of the chart follows the weather entity (`mm` or `in`); the sensor's `mm`, `cm` and `in` are converted. A past day shows the sum of its hours. Hours the sensor has no data for show no bar. The "Now" column uses the live reading of the sensor (a rate or amount as it is, a counter by its growth since the hour began) instead of the forecast's. The bars of the future still come from the forecast.
+
+### Day and night
+
+After dark, the sunny and partly cloudy icons show the moon (the latter behind a cloud), and the animated background swaps the sun for the moon and stars, in the header and on the hourly chart. The card decides it in this order, and the first source that can tell wins:
+
+1. Your `sunrise_entity` / `sunset_entity` or `sun_entity`, which also override the forecast entry's own `is_daytime`.
+2. The forecast entry's own `is_daytime`, or a `clear-night` state from the integration.
+3. Home Assistant's `sun.sun`, when it exists, even if you did not configure it.
+4. Computed from the latitude and longitude of your Home Assistant, which needs no entity.
+
+If nothing can tell, the day look stays. The dashed sunrise and sunset lines on the chart still only appear with the entities from step 1. Steps 3 and 4 follow the Home Assistant location, so for a place elsewhere configure its own sunrise and sunset (see above).
 
 ### Camera
 

@@ -35,6 +35,11 @@ export interface LocationConfig {
   wind_speed_entity?: string;
   uv_index_entity?: string;
   /**
+   * Rain sensor (a rate such as mm/h, a growing total or an amount per period). Its recorder history fills the rain
+   * bars of the past hours and days, which the weather entity does not record. Without it they show none.
+   */
+  precipitation_entity?: string;
+  /**
    * Sun integration entity (`sun.sun`). Adds sunrise and sunset to the hourly chart and day or night icons to
    * the hours that lack them. It is per place: the Sun integration follows the Home Assistant location, so
    * leave it out for places elsewhere.
@@ -119,6 +124,7 @@ const ENTITY_FIELDS = [
   "humidity_entity",
   "wind_speed_entity",
   "uv_index_entity",
+  "precipitation_entity",
   "sun_entity",
   "sunrise_entity",
   "sunset_entity",

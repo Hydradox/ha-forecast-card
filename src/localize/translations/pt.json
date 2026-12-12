@@ -83,6 +83,7 @@
     "humidity_entity": "Sensor de humidade",
     "wind_speed_entity": "Sensor de velocidade do vento",
     "uv_index_entity": "Sensor de índice UV",
+    "precipitation_entity": "Sensor de chuva",
     "sun_entity": "Entidade do sol",
     "sunrise_entity": "Entidade do nascer do sol (ex. Sun2)",
     "sunset_entity": "Entidade do pôr do sol (ex. Sun2)",
@@ -142,7 +143,11 @@
     "scroll": "Previsão por hora, desloque para ver mais",
     "days": "Previsão por dia",
     "sunrise": "Nascer do sol às {time}",
-    "sunset": "Pôr do sol às {time}"
+    "sunset": "Pôr do sol às {time}",
+    "when": "Hora",
+    "condition": "Condição",
+    "temperature": "Temperatura",
+    "precipitation": "Precipitação"
   },
   "alerts": {
     "levels": {

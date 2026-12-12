@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { columnWidth } from "../src/views/chart";
 import { createFormatters } from "../src/utils/format";
 import { dailySlots, hourlySlots } from "../src/utils/forecast-view";
-import { conditionAt, pastDailySlots, pastSlots, toPoints } from "../src/utils/history";
+import { conditionAt, currentHourRain, hourlyRain, pastDailySlots, pastSlots, rainKind, toPoints } from "../src/utils/history";
 import type { HistoryState } from "../src/utils/history";
 
 const fmt = createFormatters("en", { language: "en", time_format: "24", time_zone: "server" }, "UTC");
@@ -101,5 +101,58 @@ describe("columnWidth", () => {
     const rules = { minColumn: 54, minVisible: 4, maxVisible: 7 };
     expect(columnWidth(448, 11, true, rules)).toBe(64);
     expect(columnWidth(448, 5, true, rules)).toBe(89.6);
+  });
+});
+
+describe("rain sensor history", () => {
+  const H = 3_600_000;
+  const t0 = Date.UTC(2026, 10, 5, 10);
+  const at = (hours: number, value: number) => ({ time: t0 + hours * H, value });
+
+  it("tells the kind of sensor from its unit and state class", () => {
+    expect(rainKind("mm/h", "measurement")).toBe("rate");
+    expect(rainKind("mm", "total_increasing")).toBe("total");
+    expect(rainKind("mm", "total")).toBe("total");
+    expect(rainKind("mm", "measurement")).toBe("amount");
+    expect(rainKind(undefined, undefined)).toBe("amount");
+  });
+  it("averages a rate over the time each value held", () => {
+    // 4 mm/h for the first half hour, 0 for the rest; a value is carried in from before the hour
+    const points = [at(-1, 4), { time: t0 + H / 2, value: 0 }];
+    expect(hourlyRain(points, "rate", t0, t0 + 2 * H).get(t0)).toBe(2);
+    expect(hourlyRain(points, "rate", t0, t0 + 2 * H).get(t0 + H)).toBe(0);
+  });
+  it("sums the increases of a counter and treats a drop as a reset", () => {
+    const points = [at(-1, 5), at(0.25, 6), at(0.5, 7.5), at(1.5, 0.4), at(1.75, 1)];
+    const rain = hourlyRain(points, "total", t0, t0 + 3 * H);
+    expect(rain.get(t0)).toBe(2.5);
+    expect(rain.get(t0 + H)).toBe(1); // reset to 0.4 counts as 0.4, then +0.6
+    expect(rain.get(t0 + 2 * H)).toBe(0);
+  });
+  it("averages an amount, carries the last one and skips hours before the first reading", () => {
+    const points = [at(1.2, 2), at(1.4, 4)];
+    const rain = hourlyRain(points, "amount", t0, t0 + 3 * H);
+    expect(rain.has(t0)).toBe(false);
+    expect(rain.get(t0 + H)).toBe(3);
+    expect(rain.get(t0 + 2 * H)).toBe(4);
+  });
+  it("applies the unit factor", () => {
+    expect(hourlyRain([at(-1, 25.4)], "amount", t0, t0 + H, 1 / 25.4).get(t0)).toBe(1);
+  });
+  it("puts the rain on past hourly slots and sums it per past day", () => {
+    const now = new Date(Date.UTC(2026, 10, 5, 12, 30));
+    const temperature = Array.from({ length: 60 }, (_, i) => ({ time: Date.UTC(2026, 10, 3, 0) + i * H, value: 10 }));
+    const rain = new Map([[Date.UTC(2026, 10, 5, 11), 1.5], [Date.UTC(2026, 10, 4, 3), 1], [Date.UTC(2026, 10, 4, 4), 0.5]]);
+    const hourly = pastSlots(temperature, undefined, now, 2, fmt, rain);
+    expect(hourly.map((slot) => slot.precipitation)).toEqual([undefined, 1.5]);
+    const daily = pastDailySlots(temperature, undefined, now, 3, fmt, rain);
+    expect(daily.map((slot) => slot.precipitation)).toEqual([undefined, 1.5]);
+  });
+  it("reads the current hour from the live state", () => {
+    expect(currentHourRain("rate", "2.5", undefined, 2)).toBe(5);
+    expect(currentHourRain("total", "10.5", at(-0.5, 10))).toBe(0.5);
+    expect(currentHourRain("total", "0.2", at(-0.5, 10))).toBe(0.2);
+    expect(currentHourRain("total", "10", undefined)).toBeUndefined();
+    expect(currentHourRain("amount", "unavailable", undefined)).toBeUndefined();
   });
 });
