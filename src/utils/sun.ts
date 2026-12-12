@@ -93,14 +93,15 @@ export function isDaytimeAt(sun: SunTimes, time: number): boolean | undefined {
 }
 
 /**
- * Fills `isDaytime` where the forecast left it out (most hourly providers do), so a clear hour after sunset
- * shows the moon. Entries that carry their own value are kept; recorded hours are filled too.
+ * Fills `isDaytime` so a clear hour after sunset shows the moon; recorded hours are filled too. With `override`
+ * (sun data the user configured) it replaces the provider's own value; otherwise entries that carry one keep it
+ * and only the missing ones (most hourly providers leave it out) are filled.
  */
-export function withDaylight(slots: readonly Slot[], sun: SunTimes | undefined): Slot[] {
+export function withDaylight(slots: readonly Slot[], sun: SunTimes | undefined, override = false): Slot[] {
   if (!sun) return [...slots];
   return slots.map((slot) => {
-    if (slot.isDaytime !== undefined || !Number.isFinite(slot.start)) return slot;
-    const daytime = slot.isCurrent && sun.isUp !== undefined ? sun.isUp : isDaytimeAt(sun, slot.start! + HOUR_MS / 2);
+    if ((!override && slot.isDaytime !== undefined) || !Number.isFinite(slot.start)) return slot;
+    const daytime = slot.isCurrent && sun.isUp !== undefined ? sun.isUp : isDaytimeAt(sun, slot.start!);
     return daytime === undefined ? slot : { ...slot, isDaytime: daytime };
   });
 }

@@ -153,12 +153,12 @@ sunset_entity: sensor.home_setting # Sun2 "Setting" sensor
 
 After dark, the sunny and partly cloudy icons show the moon (the latter behind a cloud), and the animated background swaps the sun for the moon and stars, in the header and on the hourly chart. The card decides it in this order, and the first source that can tell wins:
 
-1. The forecast entry's own `is_daytime`, or a `clear-night` state from the integration.
-2. Your `sunrise_entity` / `sunset_entity` or `sun_entity`.
+1. Your `sunrise_entity` / `sunset_entity` or `sun_entity`, which also override the forecast entry's own `is_daytime`.
+2. The forecast entry's own `is_daytime`, or a `clear-night` state from the integration.
 3. Home Assistant's `sun.sun`, when it exists, even if you did not configure it.
 4. Computed from the latitude and longitude of your Home Assistant, which needs no entity.
 
-If nothing can tell, the day look stays. The dashed sunrise and sunset lines on the chart still only appear with the entities from step 2. Steps 3 and 4 follow the Home Assistant location, so for a place elsewhere configure its own sunrise and sunset (see above).
+If nothing can tell, the day look stays. The dashed sunrise and sunset lines on the chart still only appear with the entities from step 1. Steps 3 and 4 follow the Home Assistant location, so for a place elsewhere configure its own sunrise and sunset (see above).
 
 ### Camera
 

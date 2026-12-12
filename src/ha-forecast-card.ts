@@ -32,7 +32,7 @@ import { dialogOf } from "./utils/dom";
 import { ensureCameraStream, supportsStream } from "./utils/camera-stream";
 import { LEVEL_KEYS, getLevel } from "./utils/scales";
 import type { SunTimes } from "./utils/sun";
-import { daylightSun, isDaytimeNow, readSunSources, sunChanged, withDaylight } from "./utils/sun";
+import { canTellDaylight, daylightSun, isDaytimeNow, readSunSources, sunChanged, withDaylight } from "./utils/sun";
 import { resolveThresholds } from "./utils/temperature";
 import { convertTemperature, toKmh } from "./utils/units";
 import { renderAlerts } from "./views/alerts";
@@ -959,7 +959,18 @@ class HaForecastCard extends LitElement {
             past,
           )
         : dailySlots(data, now, config.days_to_show, this.formatters, this.localize("common.today"), past);
-    const shown = withDaylight(slots, this.daylight(config, now));
+    // Sun data the user configured beats the provider's `is_daytime`; the Home Assistant sun and coordinates do not.
+    const configured = readSunSources(
+      {
+        sun: config.sun_entity ? states[config.sun_entity] : undefined,
+        rising: config.sunrise_entity ? states[config.sunrise_entity] : undefined,
+        setting: config.sunset_entity ? states[config.sunset_entity] : undefined,
+      },
+      now.getTime(),
+    );
+    const shown = canTellDaylight(configured)
+      ? withDaylight(slots, configured, true)
+      : withDaylight(slots, this.daylight(config, now));
 
     const width = this._width;
     const pastColumns = pastCount(shown);

@@ -81,6 +81,11 @@ describe("withDaylight", () => {
     // Now, 15, 16 (provider says night), 17 (mid-hour is before 17:51), then after sunset
     expect(filled.map((s) => s.isDaytime)).toEqual([true, true, false, true, false, false, false]);
   });
+  it("lets configured sun data override the provider's value", () => {
+    const list = slots();
+    list[2] = { ...list[2], isDaytime: false };
+    expect(withDaylight(list, sun, true)[2].isDaytime).toBe(true);
+  });
   it("is a no-op without sun data", () => {
     expect(withDaylight(slots(), undefined).every((s) => s.isDaytime === undefined)).toBe(true);
   });
