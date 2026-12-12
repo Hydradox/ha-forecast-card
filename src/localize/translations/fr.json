@@ -142,7 +142,11 @@
     "scroll": "Prévisions par heure, faites défiler pour en voir plus",
     "days": "Prévisions par jour",
     "sunrise": "Lever du soleil à {time}",
-    "sunset": "Coucher du soleil à {time}"
+    "sunset": "Coucher du soleil à {time}",
+    "when": "Heure",
+    "condition": "Conditions",
+    "temperature": "Température",
+    "precipitation": "Précipitations"
   },
   "alerts": {
     "levels": {

@@ -142,7 +142,11 @@
     "scroll": "Hourly forecast, scroll to see more",
     "days": "Daily forecast",
     "sunrise": "Sunrise at {time}",
-    "sunset": "Sunset at {time}"
+    "sunset": "Sunset at {time}",
+    "when": "Time",
+    "condition": "Condition",
+    "temperature": "Temperature",
+    "precipitation": "Precipitation"
   },
   "alerts": {
     "levels": {

@@ -142,7 +142,11 @@
     "scroll": "Stündliche Vorhersage, scrollen für mehr",
     "days": "Tägliche Vorhersage",
     "sunrise": "Sonnenaufgang um {time}",
-    "sunset": "Sonnenuntergang um {time}"
+    "sunset": "Sonnenuntergang um {time}",
+    "when": "Zeit",
+    "condition": "Wetter",
+    "temperature": "Temperatur",
+    "precipitation": "Niederschlag"
   },
   "alerts": {
     "levels": {

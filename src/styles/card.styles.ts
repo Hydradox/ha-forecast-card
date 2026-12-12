@@ -518,6 +518,33 @@ export const cardStyles = css`
     box-sizing: content-box;
     display: flex;
     flex-direction: column;
+    position: relative;
+    isolation: isolate;
+    /* Neutral grey, so the highlighted column does not compete with the temperature colours. */
+    --hfc-now-bg: color-mix(in srgb, var(--hfc-text) 6%, transparent);
+    --hfc-now-halo: color-mix(in srgb, var(--hfc-text) 6%, var(--hfc-surface));
+  }
+  /* Highlights the "Now" / "Today" column: a soft grey tint behind it, so it stands out from the forecast. */
+  .now-col {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: -1;
+    border-radius: 10px;
+    background: var(--hfc-now-bg);
+    pointer-events: none;
+  }
+  /* Text alternative for assistive technology, visually hidden. */
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
   }
   .row {
     display: grid;
@@ -525,12 +552,13 @@ export const cardStyles = css`
     justify-items: center;
   }
   .row.labels {
+    padding-top: 4px;
     row-gap: 4px;
     font-size: 12px;
     color: var(--hfc-text-secondary);
   }
   .row.labels .current {
-    font-weight: 500;
+    font-weight: 700;
     color: var(--hfc-accent-text);
   }
   .row.icons {
@@ -579,6 +607,10 @@ export const cardStyles = css`
     stroke: var(--hfc-surface);
     stroke-width: 4px;
     stroke-linejoin: round;
+  }
+  /* In the highlighted column the halo matches the tint behind it. */
+  svg text.now {
+    stroke: var(--hfc-now-halo);
   }
   svg .sun-line {
     stroke: var(--hfc-sun-line);

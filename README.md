@@ -125,7 +125,8 @@ Thresholds are in your Home Assistant temperature unit. Actions support `more-in
 - [Sunrise and sunset](#sunrise-and-sunset) on the hourly chart, from Home Assistant's Sun integration or Sun2.
 - [Camera](#camera): a tab or an expandable strip, with live stream when the camera supports it.
 - [Weather alerts](#alerts) from Meteoalarm, NWS, Environment Canada or any sensor.
-- Animated weather effects and [seasonal decoration](#festivities).
+- Animated weather effects and [seasonal decoration](#festivities). They stop when the card is off screen or the page is hidden, and are disabled with `prefers-reduced-motion`.
+- Accessible: the chart comes with a text table for screen readers, and the "Now" / "Today" column is highlighted.
 - Visual editor for every option (YAML works too). Follows your theme, locale and units.
 - Languages: English, Spanish, Dutch, German, French, Italian, Polish, Swedish, Danish, Norwegian and Portuguese.
 

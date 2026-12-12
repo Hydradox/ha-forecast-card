@@ -142,7 +142,11 @@
     "scroll": "Previsioni orarie, scorri per vedere altro",
     "days": "Previsioni giornaliere",
     "sunrise": "Alba alle {time}",
-    "sunset": "Tramonto alle {time}"
+    "sunset": "Tramonto alle {time}",
+    "when": "Ora",
+    "condition": "Condizioni",
+    "temperature": "Temperatura",
+    "precipitation": "Precipitazioni"
   },
   "alerts": {
     "levels": {

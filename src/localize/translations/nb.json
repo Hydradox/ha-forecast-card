@@ -142,7 +142,11 @@
     "scroll": "Timesvarsel, rull for å se mer",
     "days": "Dagsvarsel",
     "sunrise": "Soloppgang kl. {time}",
-    "sunset": "Solnedgang kl. {time}"
+    "sunset": "Solnedgang kl. {time}",
+    "when": "Tid",
+    "condition": "Vær",
+    "temperature": "Temperatur",
+    "precipitation": "Nedbør"
   },
   "alerts": {
     "levels": {

@@ -92,6 +92,32 @@ describe("ha-forecast-card", () => {
     expect(root.querySelectorAll(".bar")).toHaveLength(1);
   });
 
+  it("highlights the Now column and offers the chart as a table for assistive technology", async () => {
+    const { hass } = makeHass({ hourly: nextHours(), daily: nextDays() });
+    const card = await mount(hass);
+    const root = card.shadowRoot!;
+    expect(root.querySelectorAll(".now-col")).toHaveLength(1);
+    expect(root.querySelector(".row.labels")?.getAttribute("aria-hidden")).toBe("true");
+    const rows = root.querySelectorAll("table.sr-only tbody tr");
+    expect(rows).toHaveLength(4); // Now + 3 hours
+    expect(rows[0].querySelector("th")?.textContent).toBe("Now");
+    expect(rows[2].textContent).toContain("0.8 mm");
+    expect(root.querySelector("table.sr-only caption")?.textContent).toContain("Hourly temperature");
+  });
+
+  it("pauses the animated effects while the page is hidden", async () => {
+    const { hass } = makeHass({ hourly: nextHours(), daily: nextDays() });
+    const card = await mount(hass);
+    expect(card.hasAttribute("data-fx-paused")).toBe(false);
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(card.hasAttribute("data-fx-paused")).toBe(true);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(card.hasAttribute("data-fx-paused")).toBe(false);
+    hidden.mockRestore();
+  });
+
   it("switches to the daily view with max and min lines", async () => {
     const { hass } = makeHass({ hourly: nextHours(), daily: nextDays() });
     const card = await mount(hass);

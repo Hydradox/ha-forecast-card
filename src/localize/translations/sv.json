@@ -142,7 +142,11 @@
     "scroll": "Timprognos, rulla för att se mer",
     "days": "Dagsprognos",
     "sunrise": "Soluppgång kl. {time}",
-    "sunset": "Solnedgång kl. {time}"
+    "sunset": "Solnedgång kl. {time}",
+    "when": "Tid",
+    "condition": "Väder",
+    "temperature": "Temperatur",
+    "precipitation": "Nederbörd"
   },
   "alerts": {
     "levels": {

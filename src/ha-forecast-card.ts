@@ -101,8 +101,11 @@ class HaForecastCard extends LitElement {
   private readonly daily = new ForecastSubscription(this);
   private readonly history = new HistoryController(this);
   private readonly cameraRefresh = new CameraRefresh(this);
-  /** What the hourly scroller was last positioned for (see `alignToNow`). */
+  /** What the scroller was last positioned for, and the element it was done on (see `alignToNow`). */
   private alignedKey?: string;
+  private alignedScroller?: HTMLElement;
+  /** Last scroll position the user left each view at, to put it back when the browser or a re-render resets it. */
+  private scrollMemory = new Map<string, number>();
   private localize: Translate = createTranslator(undefined);
   private formatters: Formatters = createFormatters(undefined);
   private i18nKey: string | undefined;
@@ -195,16 +198,28 @@ class HaForecastCard extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     window.addEventListener(PREVIEW_EVENT, this.onPreviewLocation);
-    // Effects only animate while the card is on screen.
+    // Effects only animate while the card is on screen and the page is visible.
+    this.onPageVisibility();
+    document.addEventListener("visibilitychange", this.onPageVisibility);
     if (typeof IntersectionObserver !== "undefined") {
-      this.visibility ??= new IntersectionObserver(([entry]) => this.toggleAttribute("data-fx-paused", !entry.isIntersecting));
+      this.visibility ??= new IntersectionObserver(([entry]) => {
+        this.onScreen = entry.isIntersecting;
+        this.syncFxPaused();
+      });
       this.visibility.observe(this);
     }
+  }
+
+  private onScreen = true;
+  private onPageVisibility = (): void => this.syncFxPaused();
+  private syncFxPaused(): void {
+    this.toggleAttribute("data-fx-paused", !this.onScreen || document.hidden);
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     window.removeEventListener(PREVIEW_EVENT, this.onPreviewLocation);
+    document.removeEventListener("visibilitychange", this.onPageVisibility);
     this.visibility?.disconnect();
     this.closePicker();
     clearTimeout(this.pickerTimer);
@@ -347,13 +362,27 @@ class HaForecastCard extends LitElement {
   private alignToNow(): void {
     const scroller = this.renderRoot.querySelector<HTMLElement>(".scroller:not(.ghost)");
     const grid = scroller?.querySelector<HTMLElement>(".grid");
-    if (!scroller || !grid) return;
+    // Hidden (a background tab, a collapsed view): there is no layout to measure, and the browser may have
+    // reset the scroll position. Keep what we know and restore it once it is visible again.
+    if (!scroller || !grid || !scroller.clientWidth || this._width <= 0) return;
     const past = Number(scroller.dataset.past ?? 0);
     const column = parseFloat(grid.style.getPropertyValue("--col")) || 0;
     const key = `${this.renderedView}|${past}|${Math.round(this._width)}`;
-    if (key === this.alignedKey) return;
+    const remembered = this.scrollMemory.get(key);
+    if (key === this.alignedKey) {
+      // Same layout, but the scroll position was lost (the chart element was rebuilt, or the browser reset it
+      // while the page was suspended): put it back instead of showing the start of the history.
+      if (remembered !== undefined && Math.abs(scroller.scrollLeft - remembered) > 1) {
+        scroller.scrollLeft = remembered;
+        this.syncEdges(scroller);
+      }
+      this.alignedScroller = scroller;
+      return;
+    }
     this.alignedKey = key;
+    this.alignedScroller = scroller;
     scroller.scrollLeft = past ? column * past : 0;
+    this.scrollMemory.set(key, scroller.scrollLeft);
     this.syncEdges(scroller);
   }
 
@@ -598,7 +627,10 @@ class HaForecastCard extends LitElement {
   };
 
   private onScroll(event: Event): void {
-    this.syncEdges(event.currentTarget as HTMLElement);
+    const el = event.currentTarget as HTMLElement;
+    this.syncEdges(el);
+    // A hidden scroller reports 0: that is the browser resetting it, not the user scrolling.
+    if (el.clientWidth && el === this.alignedScroller && this.alignedKey) this.scrollMemory.set(this.alignedKey, el.scrollLeft);
   }
 
   private syncEdges(el: HTMLElement): void {

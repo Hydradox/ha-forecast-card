@@ -142,7 +142,11 @@
     "scroll": "Prognoza godzinowa, przewiń, aby zobaczyć więcej",
     "days": "Prognoza dzienna",
     "sunrise": "Wschód słońca o {time}",
-    "sunset": "Zachód słońca o {time}"
+    "sunset": "Zachód słońca o {time}",
+    "when": "Czas",
+    "condition": "Warunki",
+    "temperature": "Temperatura",
+    "precipitation": "Opady"
   },
   "alerts": {
     "levels": {

@@ -142,7 +142,11 @@
     "scroll": "Verwachting per uur, scroll voor meer",
     "days": "Verwachting per dag",
     "sunrise": "Zonsopgang om {time}",
-    "sunset": "Zonsondergang om {time}"
+    "sunset": "Zonsondergang om {time}",
+    "when": "Tijd",
+    "condition": "Weertype",
+    "temperature": "Temperatuur",
+    "precipitation": "Neerslag"
   },
   "alerts": {
     "levels": {
