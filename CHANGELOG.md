@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.9.0](https://github.com/Hydradox/ha-forecast-card/compare/v1.8.0...v1.9.0) (2026-12-12)
+
+### Features
+
+* enphasis now-today column ([637ad38](https://github.com/Hydradox/ha-forecast-card/commit/637ad38d26bfb30ab3d0b78749e5fcdd19d64783))
+* rain sensor for past hours and days, and rain in the Now column ([d35ea8f](https://github.com/Hydradox/ha-forecast-card/commit/d35ea8f6dcf36c3615e7ed260a357924474aa27e))
+* show moon icons and night effects after dark ([6cce3e9](https://github.com/Hydradox/ha-forecast-card/commit/6cce3e9e0bc59d047d4c84cae145c946cd19f1d9))
+
+### Bug fixes
+
+* **chart:** keep the screen reader table from adding a vertical scroll ([0d4c271](https://github.com/Hydradox/ha-forecast-card/commit/0d4c2711b178056bfc21edb8a25453d87144752a))
+* configured sun entities decide day and night before the provider ([2419ff3](https://github.com/Hydradox/ha-forecast-card/commit/2419ff387cc431d0fea92b7e9941283f4238d616))
+
+### Documentation
+
+* point sunrise and sunset entities to Sun2 Rising and Setting sensors ([3d3fbfd](https://github.com/Hydradox/ha-forecast-card/commit/3d3fbfd2b4a0e3e8add1c7be231f05887a2714bd))
+
 ## [1.8.0](https://github.com/Hydradox/ha-forecast-card/compare/v1.7.0...v1.8.0) (2026-11-22)
 
 ### Features
