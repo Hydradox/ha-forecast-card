@@ -13,3 +13,13 @@ describe("temperature units", () => {
     expect(toCelsius(20, "K")).toBe(20);
   });
 });
+
+describe("precipitationFactor", () => {
+  it("converts between mm, cm and in, ignoring a rate's /h", async () => {
+    const { precipitationFactor } = await import("../src/utils/units");
+    expect(precipitationFactor("in", "mm")).toBeCloseTo(25.4);
+    expect(precipitationFactor("mm/h", "in")).toBeCloseTo(1 / 25.4);
+    expect(precipitationFactor("cm", "mm")).toBe(10);
+    expect(precipitationFactor(undefined, "mm")).toBe(1);
+  });
+});

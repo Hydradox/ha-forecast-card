@@ -83,6 +83,7 @@
     "humidity_entity": "Luchtvochtigheidssensor",
     "wind_speed_entity": "Windsnelheidssensor",
     "uv_index_entity": "UV-indexsensor",
+    "precipitation_entity": "Regensensor",
     "sun_entity": "Zon-entiteit",
     "sunrise_entity": "Zonsopkomst-entiteit (bijv. Sun2)",
     "sunset_entity": "Zonsondergang-entiteit (bijv. Sun2)",

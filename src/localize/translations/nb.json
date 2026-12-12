@@ -83,6 +83,7 @@
     "humidity_entity": "Luftfuktighetssensor",
     "wind_speed_entity": "Vindhastighetssensor",
     "uv_index_entity": "UV-indekssensor",
+    "precipitation_entity": "Nedbørssensor",
     "sun_entity": "Sol-entitet",
     "sunrise_entity": "Soloppgang-entitet (f.eks. Sun2)",
     "sunset_entity": "Solnedgang-entitet (f.eks. Sun2)",

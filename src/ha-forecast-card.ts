@@ -25,8 +25,8 @@ import type { WeatherAlert } from "./utils/alerts";
 import { ALERT_DEFAULTS, alertSources, collectAlerts, formatWindow } from "./utils/alerts";
 import type { Formatters } from "./utils/format";
 import { createFormatters } from "./utils/format";
-import { cardinal, dailySlots, defined, hourlySlots } from "./utils/forecast-view";
-import { pastDailySlots, pastSlots as pastHourlySlots, toPoints } from "./utils/history";
+import { cardinal, dailySlots, defined, hourlySlots, type Slot } from "./utils/forecast-view";
+import { currentHourRain, hourlyRain, pastDailySlots, pastSlots as pastHourlySlots, rainKind, toPoints } from "./utils/history";
 import { cameraFrame, hasCamera } from "./utils/camera";
 import { dialogOf } from "./utils/dom";
 import { ensureCameraStream, supportsStream } from "./utils/camera-stream";
@@ -34,7 +34,7 @@ import { LEVEL_KEYS, getLevel } from "./utils/scales";
 import type { SunTimes } from "./utils/sun";
 import { canTellDaylight, daylightSun, isDaytimeNow, readSunSources, sunChanged, withDaylight } from "./utils/sun";
 import { resolveThresholds } from "./utils/temperature";
-import { convertTemperature, toKmh } from "./utils/units";
+import { convertTemperature, precipitationFactor, toKmh } from "./utils/units";
 import { renderAlerts } from "./views/alerts";
 import { renderCameraPanel, renderCameraStrip } from "./views/camera";
 import type { MetricView } from "./views/attributes";
@@ -283,7 +283,7 @@ class HaForecastCard extends LitElement {
     this.daily.configure(this.hass, config.entity, "daily");
     this.history.configure(
       this.hass,
-      [config.entity, config.temperature_entity].filter((id): id is string => !!id),
+      [config.entity, config.temperature_entity, config.precipitation_entity].filter((id): id is string => !!id),
       // Window covering both views: the hours back, and whole days (plus today, for the day boundary).
       Math.max(config.history_hours, config.history_days > 0 ? (config.history_days + 1) * 24 : 0),
       now,
@@ -415,6 +415,7 @@ class HaForecastCard extends LitElement {
       c.humidity_entity,
       c.wind_speed_entity,
       c.uv_index_entity,
+      c.precipitation_entity,
       c.sun_entity,
       HOME_SUN,
       c.sunrise_entity,
@@ -929,7 +930,7 @@ class HaForecastCard extends LitElement {
 
     const past =
       this.history.data && (view === "hourly" ? config.history_hours : config.history_days) > 0
-        ? this.pastSlots(view, weather, forecastUnit, now)
+        ? this.pastSlots(view, weather, forecastUnit, precipitationUnit, now)
         : [];
     const states = this.hass!.states;
     const sun =
@@ -943,7 +944,7 @@ class HaForecastCard extends LitElement {
             now.getTime(),
           )
         : undefined;
-    const slots =
+    const forecastSlots =
       view === "hourly"
         ? hourlySlots(
             data,
@@ -959,6 +960,7 @@ class HaForecastCard extends LitElement {
             past,
           )
         : dailySlots(data, now, config.days_to_show, this.formatters, this.localize("common.today"), past);
+    const slots = view === "hourly" ? this.withSensorRain(forecastSlots, precipitationUnit, now) : forecastSlots;
     // Sun data the user configured beats the provider's `is_daytime`; the Home Assistant sun and coordinates do not.
     const configured = readSunSources(
       {
@@ -1009,7 +1011,7 @@ class HaForecastCard extends LitElement {
   }
 
   /** Recorded hours before "Now": the temperature sensor when configured, else the weather entity itself. */
-  private pastSlots(view: View, weather: HassEntity, forecastUnit: string, now: Date) {
+  private pastSlots(view: View, weather: HassEntity, forecastUnit: string, precipitationUnit: string, now: Date) {
     const config = this._config!;
     const data = this.history.data!;
     const sensor = config.temperature_entity;
@@ -1018,9 +1020,46 @@ class HaForecastCard extends LitElement {
     const points = useSensor ? toPoints(data[sensor], "state") : toPoints(weatherStates, "attribute");
     const from = useSensor ? this.temperatureUnit(weather) : forecastUnit;
     const converted = points.map((p) => ({ ...p, value: convertTemperature(p.value, from, forecastUnit) }));
+    const rain = this.pastRain(precipitationUnit, now);
     return view === "hourly"
-      ? pastHourlySlots(converted, weatherStates, now, config.history_hours, this.formatters)
-      : pastDailySlots(converted, weatherStates, now, config.history_days, this.formatters);
+      ? pastHourlySlots(converted, weatherStates, now, config.history_hours, this.formatters, rain)
+      : pastDailySlots(converted, weatherStates, now, config.history_days, this.formatters, rain);
+  }
+
+  /** The rain sensor's recorded history, with what is needed to read it in the chart's unit. `undefined` without data. */
+  private rainSensor(precipitationUnit: string) {
+    const id = this._config!.precipitation_entity;
+    const data = id && this.history.data ? this.history.data[id] : undefined;
+    const points = toPoints(data, "state");
+    if (!id || !points.length) return undefined;
+    const state = this.hass!.states[id];
+    const unit = state?.attributes.unit_of_measurement as string | undefined;
+    return {
+      points,
+      live: state?.state,
+      kind: rainKind(unit, state?.attributes.state_class as string | undefined),
+      factor: precipitationFactor(unit, precipitationUnit),
+    };
+  }
+
+  /** Rain per recorded hour from `precipitation_entity`, in the unit the chart shows. */
+  private pastRain(precipitationUnit: string, now: Date): Map<number, number> | undefined {
+    const sensor = this.rainSensor(precipitationUnit);
+    if (!sensor) return undefined;
+    const hour = 3_600_000;
+    const from = Math.floor(sensor.points[0].time / hour) * hour;
+    return hourlyRain(sensor.points, sensor.kind, from, Math.floor(now.getTime() / hour) * hour, sensor.factor);
+  }
+
+  /** "Now" takes the rain from the sensor (its live reading) when there is one, instead of the forecast's. */
+  private withSensorRain(slots: Slot[], precipitationUnit: string, now: Date): Slot[] {
+    const sensor = this.rainSensor(precipitationUnit);
+    const index = slots.findIndex((slot) => slot.isCurrent);
+    if (!sensor || index < 0) return slots;
+    const hour = Math.floor(now.getTime() / 3_600_000) * 3_600_000;
+    const before = sensor.points.filter((point) => point.time <= hour).at(-1);
+    const rain = currentHourRain(sensor.kind, sensor.live, before, sensor.factor);
+    return rain === undefined ? slots : slots.map((slot, i) => (i === index ? { ...slot, precipitation: rain } : slot));
   }
 
   private metrics(weather: HassEntity): MetricView[] {

@@ -96,7 +96,7 @@ function connect(token) {
 }
 
 // Every card follows the Festivity control (auto = by date, none, or a festivity), unless it sets its own.
-const card = (extra) => ({ type: "custom:ha-forecast-card", entity: "weather.dev_weather", festivity: "input_select.dev_festivity", ...extra });
+const card = (extra) => ({ type: "custom:ha-forecast-card", entity: "weather.dev_weather", festivity: "input_select.dev_festivity", precipitation_entity: "sensor.dev_rain_rate", ...extra });
 const heading = (text, icon) => ({ type: "heading", heading: text, heading_style: "title", ...(icon ? { icon } : {}) });
 const controls = (title, entities) => ({ type: "entities", title, show_header_toggle: false, entities });
 const section = (...cards) => ({ type: "grid", cards });

@@ -253,6 +253,14 @@ template:
         state_class: measurement
         unit_of_measurement: km/h
         state: "{{ (states('input_number.dev_wind') | float(0)) + 8 }}"
+      # Virtual rain gauge (a rate, mm/h): it rains on hours 2 and 3 of every 6-hour block, like the forecast. Its history
+      # builds up while this Home Assistant runs, so the past hours fill in over time.
+      - name: Dev rain rate
+        unique_id: dev_rain_rate
+        device_class: precipitation_intensity
+        state_class: measurement
+        unit_of_measurement: mm/h
+        state: "{{ states('input_number.dev_rain') | float(0) if now().hour % 6 in [2, 3] else 0 }}"
       - name: Dev outdoor UV
         unique_id: dev_outdoor_uv
         state_class: measurement

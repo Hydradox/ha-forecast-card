@@ -102,6 +102,7 @@ Only the selected place subscribes to forecasts and history or loads its camera;
 | `humidity_entity` | entity id | | Sensor for humidity. Tapping the value opens the sensor's history. |
 | `wind_speed_entity` | entity id | | Sensor for wind speed (its unit is respected). Tapping the value opens the sensor's history. |
 | `uv_index_entity` | entity id | | Sensor for the UV index. Tapping the value opens the sensor's history. |
+| `precipitation_entity` | entity id | | Rain sensor. Its recorder history draws the rain bars of the past hours and days, which the weather entity does not record (without it, those columns have no bars). See [Rain history](#rain-history). |
 | `sun_entity` | `sun.*` | | Home Assistant's [Sun](https://www.home-assistant.io/integrations/sun/) entity (`sun.sun`). Marks the next sunrise or sunset on the hourly chart (dashed line with its time) and tells day from night (see [Day and night](#day-and-night)). Set per place: the Sun integration follows the Home Assistant location, so leave it out for places elsewhere. |
 | `sunrise_entity` / `sunset_entity` | entity | | Sunrise and sunset from any entity whose state is a timestamp, such as the **Rising** and **Setting** sensors of [Sun2](https://github.com/pnbruckner/ha-sun2), or a template sensor. They override the values of `sun_entity`, which is not needed then: Home Assistant allows only one Sun entity, so use these for other places. |
 | `cold_threshold` | number | `0` °C / `32` °F | At or below this the colour is fully cold. |
@@ -148,6 +149,16 @@ sunset_entity: sensor.home_setting # Sun2 "Setting" sensor
 - **Precedence.** `sunrise_entity` and `sunset_entity` override the matching value of `sun_entity`, which can be left out.
 - **Both events recommended.** With one of them and no `sun_entity`, the day or night of the hours beyond it is not known.
 - Polar day or night (an event more than 26 hours away) is ignored.
+
+### Rain history
+
+A weather entity does not record rain (it only comes with the forecast), so past hours and days have no bars unless you point `precipitation_entity` at a rain sensor. The card reads its recorder history, and how it counts depends on the sensor:
+
+- **Rate** (unit ending in `/h`, such as `mm/h`): averaged over each hour.
+- **Growing total** (`state_class: total` or `total_increasing`, such as a daily rain counter): each hour is the increase in the counter; a drop counts as a reset.
+- **Amount** (`mm` or `in` without those): the average of the readings in each hour, so use a sensor that reports the rain of a fixed recent period.
+
+The unit of the chart follows the weather entity (`mm` or `in`); the sensor's `mm`, `cm` and `in` are converted. A past day shows the sum of its hours. Hours the sensor has no data for show no bar. The "Now" column uses the live reading of the sensor (a rate or amount as it is, a counter by its growth since the hour began) instead of the forecast's. The bars of the future still come from the forecast.
 
 ### Day and night
 
