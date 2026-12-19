@@ -211,13 +211,8 @@ camera_layout: strip
 Home Assistant has no standard alert API, so the card reads the entities your provider integration creates and converts them to one scale: 1 yellow, 2 orange, 3 red, 4 extreme. With no alerts the banner takes no space.
 
 <p align="center">
-  <img src="docs/images/alerts-collapsed-light.png" alt="Alert banner, collapsed, light theme" width="400">
-  <img src="docs/images/alerts-expanded-light.png" alt="Alert list, expanded, light theme" width="400">
-</p>
-
-<p align="center">
-  <img src="docs/images/alerts-collapsed-dark.png" alt="Alert banner, collapsed, dark theme" width="400">
-  <img src="docs/images/alerts-expanded-dark.png" alt="Alert list, expanded, dark theme" width="400">
+  <img src="docs/images/alerts-collapsed-light.png" alt="Orange alert in the banner and on the chart, light theme" width="400">
+  <img src="docs/images/alerts-collapsed-dark.png" alt="Orange alert in the banner and on the chart, dark theme" width="400">
 </p>
 
 ```yaml
