@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.10.0](https://github.com/Hydradox/ha-forecast-card/compare/v1.9.0...v1.10.0) (2026-12-19)
+
+### Features
+
+* mark alerts on the chart columns they cover ([7b16800](https://github.com/Hydradox/ha-forecast-card/commit/7b168004752d5e3fe01ddfc3a8102f230b3a7de4))
+
+### Bug fixes
+
+* show NWS and Environment Canada alerts and use the event end time ([20fbe82](https://github.com/Hydradox/ha-forecast-card/commit/20fbe82c93d9204c634fc898ea890c043510433a))
+
+### Documentation
+
+* update the alert screenshots in the README ([10d851f](https://github.com/Hydradox/ha-forecast-card/commit/10d851f8cca3d45703e1beb89fac85a52affe652))
+
 ## [1.9.0](https://github.com/Hydradox/ha-forecast-card/compare/v1.8.0...v1.9.0) (2026-12-12)
 
 ### Features
