@@ -137,6 +137,7 @@
     "reorder_location": "Arrastra para reordenar (o usa las flechas del teclado)"
   },
   "chart": {
+    "alerts": "Alertas",
     "label_hourly": "Temperatura por horas de {min}° a {max}°",
     "label_daily": "Temperaturas diarias de {min}° a {max}°",
     "no_data": "Sin datos de temperatura",

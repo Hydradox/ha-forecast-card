@@ -137,6 +137,7 @@
     "reorder_location": "Ziehen zum Umsortieren (oder Pfeiltasten benutzen)"
   },
   "chart": {
+    "alerts": "Warnungen",
     "label_hourly": "Stündliche Temperatur von {min}° bis {max}°",
     "label_daily": "Tägliche Temperaturen von {min}° bis {max}°",
     "no_data": "Keine Temperaturdaten",

@@ -137,6 +137,7 @@
     "reorder_location": "Sleep om te herschikken (of gebruik de pijltjestoetsen)"
   },
   "chart": {
+    "alerts": "Waarschuwingen",
     "label_hourly": "Temperatuur per uur van {min}° tot {max}°",
     "label_daily": "Temperaturen per dag van {min}° tot {max}°",
     "no_data": "Geen temperatuurgegevens",

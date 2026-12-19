@@ -1,4 +1,5 @@
 import type { HassEntity } from "../types/ha";
+import type { Slot } from "./forecast-view";
 import type { Formatters } from "./format";
 
 /**
@@ -128,8 +129,14 @@ const text = (value: unknown): string | undefined => {
   return undefined;
 };
 
-const date = (value: unknown): Date | undefined => {
+/** A date without a time means the whole local day: it starts at 00:00, and as an end it lasts until 23:59. */
+const date = (value: unknown, end = false): Date | undefined => {
   if (typeof value !== "string" && typeof value !== "number") return undefined;
+  const day = typeof value === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim()) : null;
+  if (day) {
+    const [year, month, number] = day.slice(1).map(Number);
+    return end ? new Date(year, month - 1, number, 23, 59, 59, 999) : new Date(year, month - 1, number);
+  }
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? undefined : parsed;
 };
@@ -198,18 +205,29 @@ export function alertKind(title: string): AlertKind {
 }
 
 /**
- * Alerts of one entity. A provider either exposes one alert in the attributes of the entity
- * or a list of them in an `alerts` attribute; both end up as the same shape.
+ * Environment Canada has no list: it numbers its alerts as `alert_1`, `alert_time_1`, `alert_2`...
+ * `alert_time_N` is left out, as it is the date of the notice and not the start of the event.
+ */
+function numberedRecords(attributes: Record_): Record_[] {
+  const records: Record_[] = [];
+  for (let n = 1; `alert_${n}` in attributes; n++) records.push({ title: attributes[`alert_${n}`] });
+  return records;
+}
+
+/**
+ * Alerts of one entity. A provider exposes one alert in the attributes of the entity, a list of them
+ * in an `alerts` (NWS: `Alerts`) attribute or numbered attributes; all end up as the same shape.
  */
 export function readAlerts(entity: HassEntity, source: AlertSourceConfig): WeatherAlert[] {
-  const list = entity.attributes.alerts;
+  const adapter = resolveAdapter(entity, source);
+  const numbered = adapter === "environment_canada" ? numberedRecords(entity.attributes) : [];
+  const list = entity.attributes.alerts ?? entity.attributes.Alerts ?? (numbered.length ? numbered : undefined);
   const records: Record_[] = Array.isArray(list)
     ? list.filter((item): item is Record_ => !!item && typeof item === "object")
     : INACTIVE_STATES.has(entity.state.toLowerCase())
       ? []
       : [entity.attributes];
 
-  const adapter = resolveAdapter(entity, source);
   const sourceName =
     ADAPTER_NAMES[adapter] ?? text(entity.attributes.attribution) ?? text(entity.attributes.friendly_name) ?? entity.entity_id;
 
@@ -233,7 +251,7 @@ export function readAlerts(entity: HassEntity, source: AlertSourceConfig): Weath
       title,
       description: description && description !== title ? description : undefined,
       starts: date(source.starts_attr ? pick([source.starts_attr]) : pick(["starts", "onset", "effective", "start"])),
-      expires: date(source.expires_attr ? pick([source.expires_attr]) : pick(["expires", "ends", "end"])),
+      expires: date(source.expires_attr ? pick([source.expires_attr]) : pick(["ends", "expires", "end"]), true),
       source: sourceName,
     });
   });
@@ -262,6 +280,48 @@ export function collectAlerts(
   return alerts.sort(
     (a, b) => b.level - a.level || (a.starts?.getTime() ?? 0) - (b.starts?.getTime() ?? 0),
   );
+}
+
+const HOUR_MS = 3_600_000;
+
+/**
+ * The alerts in force during each chart column, keeping the order of `alerts`. Recorded columns are marked
+ * back to the start of the alert. A missing start means "in force from now"; a missing end is not guessed, so
+ * the mark reaches "Now" when the alert has started, and only its first column otherwise. Without any time it
+ * stays in the banner only.
+ */
+export function alertsBySlot(
+  slots: readonly Slot[],
+  alerts: readonly WeatherAlert[],
+  kind: "hourly" | "daily",
+  now: Date,
+  fmt: Pick<Formatters, "dayKey">,
+): WeatherAlert[][] {
+  const day = (time: number) => fmt.dayKey(new Date(time));
+  // An hourly column lasts until the next one (some providers forecast every few hours).
+  const hourEnd = (index: number): number => {
+    const start = slots[index].start!;
+    const next = slots[index + 1]?.start;
+    if (next !== undefined) return next;
+    const previous = slots[index - 1]?.start;
+    return start + (previous !== undefined ? start - previous : HOUR_MS);
+  };
+  return slots.map((slot, index) => {
+    return alerts.filter(({ starts, expires }) => {
+      if (!starts && !expires) return false;
+      // Without a start, nothing says it was in force before now. Without an end, it is only known to have lasted until now.
+      const from = starts?.getTime() ?? now.getTime();
+      // The end is exclusive: an alert until midnight does not reach the next day. A point has length 1 ms.
+      const to = Math.max(expires?.getTime() ?? now.getTime() + 1, from + 1);
+      if (kind === "daily") {
+        // Recorded days are keyed `past-<day key>`, forecast days by their datetime.
+        const date = slot.isPast ? slot.key.slice("past-".length) : day(Date.parse(slot.key));
+        return date >= day(from) && date <= day(to - 1);
+      }
+      if (slot.start === undefined) return false;
+      return from < hourEnd(index) && to > slot.start;
+    });
+  });
 }
 
 /** `Today 18:00 – 23:59`, `Sat 06:00 – Sun 09:00`, `Until Today 23:59`. Empty when the provider gives no times. */

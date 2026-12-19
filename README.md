@@ -211,13 +211,8 @@ camera_layout: strip
 Home Assistant has no standard alert API, so the card reads the entities your provider integration creates and converts them to one scale: 1 yellow, 2 orange, 3 red, 4 extreme. With no alerts the banner takes no space.
 
 <p align="center">
-  <img src="docs/images/alerts-collapsed-light.png" alt="Alert banner, collapsed, light theme" width="400">
-  <img src="docs/images/alerts-expanded-light.png" alt="Alert list, expanded, light theme" width="400">
-</p>
-
-<p align="center">
-  <img src="docs/images/alerts-collapsed-dark.png" alt="Alert banner, collapsed, dark theme" width="400">
-  <img src="docs/images/alerts-expanded-dark.png" alt="Alert list, expanded, dark theme" width="400">
+  <img src="docs/images/alerts-collapsed-light.png" alt="Orange alert in the banner and on the chart, light theme" width="400">
+  <img src="docs/images/alerts-collapsed-dark.png" alt="Orange alert in the banner and on the chart, dark theme" width="400">
 </p>
 
 ```yaml
@@ -238,18 +233,22 @@ alerts:
 | `alerts.min_level` | `1` | Hide alerts below this level (1–4). |
 | `alerts.max_visible` | `1` | Alerts shown while collapsed; the rest and the descriptions appear when expanded. |
 
-An entity object takes `entity` (required), `adapter` (`auto` by default, `meteoalarm`, `nws`, `environment_canada` or `custom`), `level_attr`, `levels` (maps raw values to a level, `0` hides it) and the attribute names `event_attr`, `headline_attr`, `description_attr`, `starts_attr`, `expires_attr`. Objects are YAML-only; the visual editor keeps them.
+An entity object takes `entity` (required), `adapter` (`auto` by default, `meteoalarm`, `nws`, `environment_canada` or `custom`), `level_attr`, `levels` (maps raw values to a level, `0` hides it) and the attribute names `event_attr`, `headline_attr`, `description_attr`, `starts_attr`, `expires_attr`. A date without a time covers the whole day. Objects are YAML-only; the visual editor keeps them.
 
 | Provider | Level |
 | --- | --- |
 | Meteoalarm | `awareness_level` colour, else `severity`: yellow/Moderate 1, orange/Severe 2, red/Extreme 3 |
-| NWS | `severity` of each item in `alerts`: Minor 1 to Extreme 4 |
+| NWS | `severity` of each item in `Alerts`: Minor 1 to Extreme 4 |
 | Environment Canada | Sensor type: warning 3, watch 2, statement/advisory 1 |
 | Other | `custom` adapter, from `level_attr` and `levels` |
 
+Start and end times are shown when the provider gives them: NWS uses `Ends`, else `Expires`; Environment Canada gives none.
+
+**On the chart.** Alerts with times are also marked, hourly and daily, on the columns they cover: the hour or day is underlined in the level colour and the alert icon sits on the weather icon. A column shows two badges at most, for the most severe alerts (those with the same title and level share one), and `alerts.min_level` applies here too. Recorded hours and days (`history_hours`, `history_days`) are marked back to the start of an alert that is still active. Without an end, an alert is marked from its start to **Now**, or only on the column where it will start; without a start, from **Now** to the end; without either, it stays in the banner only.
+
 Inactive entities and expired alerts are ignored. The expanded list scrolls past 300 px (`--hfc-alerts-max-height`).
 
-> The attribute names come from the integrations' documented behaviour and have not been checked against live data. If an alert does not show, check the entity attributes in Developer Tools and use `custom`.
+> The attribute names come from the integrations and have not been checked against live data. If an alert does not show, check the entity attributes in Developer Tools and use `custom`.
 
 ### Festivities
 

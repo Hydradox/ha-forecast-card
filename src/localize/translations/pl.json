@@ -137,6 +137,7 @@
     "reorder_location": "Przeciągnij, aby zmienić kolejność (lub użyj strzałek)"
   },
   "chart": {
+    "alerts": "Ostrzeżenia",
     "label_hourly": "Temperatura godzinowa od {min}° do {max}°",
     "label_daily": "Temperatury dzienne od {min}° do {max}°",
     "no_data": "Brak danych o temperaturze",

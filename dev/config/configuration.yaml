@@ -277,7 +277,7 @@ template:
              | selectattr('entity_id', 'match', 'input_select\\.dev_alert_(rain|wind|heat|snow|storm)$')
              | rejectattr('state', 'eq', 'off') | list | count }}
         attributes:
-          alerts: >-
+          Alerts: >-
             {% set defs = [
               ('rain', 'Heavy rain', 'Up to 15 mm in 12 hours. Avoid river banks and underpasses.', 6),
               ('wind', 'Strong wind', 'Gusts up to 90 km/h on the coast. Secure loose objects on terraces.', 10),
@@ -295,7 +295,8 @@ template:
                   "Headline": event ~ ' issued',
                   "Description": text,
                   "Onset": (start + timedelta(hours=loop.index0)).isoformat(),
-                  "Expires": (start + timedelta(hours=hours)).isoformat()
+                  "Expires": (start + timedelta(hours=hours)).isoformat(),
+                  "Ends": (start + timedelta(hours=hours)).isoformat()
                 }] %}
               {% endif %}
             {% endfor %}
@@ -306,9 +307,8 @@ template:
         unique_id: dev_home_warnings
         state: "{{ 1 if is_state('input_boolean.dev_alert_ec', 'on') else 0 }}"
         attributes:
-          alerts: >-
-            {{ [{"title": "Yellow Warning - Rainfall", "date": now().isoformat()}]
-               if is_state('input_boolean.dev_alert_ec', 'on') else [] }}
+          alert_1: "{{ 'Yellow Warning - Rainfall' if is_state('input_boolean.dev_alert_ec', 'on') else none }}"
+          alert_time_1: "{{ now().isoformat() if is_state('input_boolean.dev_alert_ec', 'on') else none }}"
 
       # Custom adapter: own attribute names and level words.
       - name: Dev custom alert

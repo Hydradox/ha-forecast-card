@@ -137,6 +137,7 @@
     "reorder_location": "Trascina per riordinare (o usa le frecce)"
   },
   "chart": {
+    "alerts": "Allerte",
     "label_hourly": "Temperatura oraria da {min}° a {max}°",
     "label_daily": "Temperature giornaliere da {min}° a {max}°",
     "no_data": "Nessun dato di temperatura",

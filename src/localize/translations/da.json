@@ -137,6 +137,7 @@
     "reorder_location": "Træk for at ændre rækkefølge (eller brug piletasterne)"
   },
   "chart": {
+    "alerts": "Varsler",
     "label_hourly": "Temperatur pr. time fra {min}° til {max}°",
     "label_daily": "Temperaturer pr. dag fra {min}° til {max}°",
     "no_data": "Ingen temperaturdata",

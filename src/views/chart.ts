@@ -1,6 +1,8 @@
 import type { TemplateResult } from "lit";
 import { html, nothing, svg } from "lit";
 import type { Translate } from "../localize";
+import type { WeatherAlert } from "../utils/alerts";
+import { alertsBySlot } from "../utils/alerts";
 import type { Formatters } from "../utils/format";
 import type { RainMode, Slot } from "../utils/forecast-view";
 import { RAIN_FLOOR, barHeight, createScale, defined, extent, rainMode, rainValue } from "../utils/forecast-view";
@@ -9,7 +11,7 @@ import { sunEvents } from "../utils/sun";
 import type { Thresholds } from "../utils/temperature";
 import { temperatureColor } from "../utils/temperature";
 import { toCelsius } from "../utils/units";
-import { weatherIcon } from "./icons";
+import { alertIcon, weatherIcon } from "./icons";
 
 export type ChartKind = "hourly" | "daily";
 
@@ -23,6 +25,11 @@ export interface ChartInput {
   thresholds: Thresholds;
   /** Sunrise and sunset to mark on the hourly chart. */
   sun?: SunTimes;
+  /** Active alerts (most severe first), marked on the columns they cover. */
+  alerts?: readonly WeatherAlert[];
+  /** Pre-formatted time window per alert id. */
+  alertWindows?: ReadonlyMap<string, string>;
+  now?: Date;
   fmt: Formatters;
   localize: Translate;
 }
@@ -114,15 +121,26 @@ export function renderChart(input: ChartInput): TemplateResult | typeof nothing 
   const minPoints = slots.flatMap((slot, i) => (defined(slot.templow) ? [{ x: x(i), y: y(slot.templow), v: slot.templow, now: slot.isCurrent }] : []));
 
   const now = slots.findIndex((slot) => slot.isCurrent);
+  const marks = alertsBySlot(slots, input.alerts ?? [], kind, input.now ?? new Date(), fmt);
+  const marked = marks.some((list) => list.length);
 
   return html`
-    <div class="grid" style="width:${width}px; padding-right:${pad}px; --cols:${columns}; --col:${column}px">
+    <div class="grid ${past ? "has-past" : ""}" style="width:${width}px; padding-right:${pad}px; --cols:${columns}; --col:${column}px; --past-width:${past * column}px">
       ${now < 0 ? nothing : html`<div class="now-col" aria-hidden="true" style="left:${now * column}px; width:${column}px"></div>`}
       <div class="row labels" aria-hidden="true">
-        ${slots.map((slot) => html`<span class=${slot.isCurrent ? "current" : slot.isPast ? "past" : ""}>${slot.label}</span>`)}
+        ${slots.map((slot, i) => {
+          const state = slot.isCurrent ? "current" : slot.isPast ? "past" : "";
+          const [first] = marks[i];
+          if (!first) return html`<span class=${state}>${slot.label}</span>`;
+          return html`<span class="${state} alerted" style="--level: var(--hfc-alert-${first.level})">${slot.label}</span>`;
+        })}
       </div>
       <div class="row icons" aria-hidden="true">
-        ${slots.map((slot) => weatherIcon(slot.condition, layout.icon, slot.isDaytime))}
+        ${slots.map((slot, i) => {
+          const icon = weatherIcon(slot.condition, layout.icon, slot.isDaytime);
+          if (!marks[i].length) return icon;
+          return html`<span class="alerted-icon">${icon}${alertBadges(marks[i], input)}</span>`;
+        })}
       </div>
       <svg viewBox="0 0 ${width} ${layout.height}" width=${width} height=${layout.height} role="img" aria-label=${ariaLabel(input, range)}>
         ${gradient(range, y, color)}
@@ -150,13 +168,13 @@ export function renderChart(input: ChartInput): TemplateResult | typeof nothing 
         ${markers.map((m) => svg`<g class="sun-label ${m.kind}"><use href=${`#hfc-${m.kind}`} x=${round(m.left)} y="0" width=${SUN_ICON} height=${SUN_ICON}/><text x=${round(m.left + SUN_ICON + 2)} y="11.5">${m.text}</text></g>`)}
       </svg>
       ${dry ? nothing : html`<div class="row rain" aria-hidden="true">${rain.map((value) => rainLabel(value, mode, input))}</div>`}
-      ${dataTable(input, rain, mode, ariaLabel(input, range))}
+      ${dataTable(input, rain, mode, ariaLabel(input, range), marked ? marks : undefined)}
     </div>
   `;
 }
 
 /** Text alternative to the drawing (screen readers only): one row per slot with every value shown. */
-function dataTable(input: ChartInput, rain: readonly (number | undefined)[], mode: RainMode, caption: string): TemplateResult {
+function dataTable(input: ChartInput, rain: readonly (number | undefined)[], mode: RainMode, caption: string, marks?: readonly WeatherAlert[][]): TemplateResult {
   const { slots, kind, fmt, localize, temperatureUnit } = input;
   const temperature = (value: number | undefined) => (defined(value) ? `${fmt.number(value)}${temperatureUnit}` : "–");
   const precipitation = (value: number | undefined) => {
@@ -174,6 +192,7 @@ function dataTable(input: ChartInput, rain: readonly (number | undefined)[], mod
         <th scope="col">${localize(kind === "daily" ? "common.max" : "chart.temperature")}</th>
         ${kind === "daily" ? html`<th scope="col">${localize("common.min")}</th>` : nothing}
         <th scope="col">${localize("chart.precipitation")}</th>
+        ${marks ? html`<th scope="col">${localize("chart.alerts")}</th>` : nothing}
       </tr>
     </thead>
     <tbody>
@@ -184,10 +203,43 @@ function dataTable(input: ChartInput, rain: readonly (number | undefined)[], mod
           <td>${temperature(slot.temperature)}</td>
           ${kind === "daily" ? html`<td>${temperature(slot.templow)}</td>` : nothing}
           <td>${precipitation(rain[i])}</td>
+          ${marks ? html`<td>${marks[i].map((alert) => describeAlert(alert, input)).join(", ") || "–"}</td>` : nothing}
         </tr>`,
       )}
     </tbody>
   </table></div>`;
+}
+
+const describeAlert = (alert: WeatherAlert, { localize, alertWindows }: ChartInput): string =>
+  [alert.title, localize(`alerts.levels.${alert.level}`), alertWindows?.get(alert.id)].filter(Boolean).join(" · ");
+
+/** Most badges on one column; alerts come most severe first, so the least severe are left out. */
+const MAX_BADGES = 2;
+
+/**
+ * Badges over the weather icon. Alerts with the same title and level (such as consecutive notices of one event)
+ * share a badge, so they do not crowd out a different alert. Drawn in reverse, so the most severe one ends up on top.
+ */
+function alertBadges(alerts: readonly WeatherAlert[], input: ChartInput) {
+  const groups = new Map<string, WeatherAlert[]>();
+  for (const alert of alerts) {
+    const key = `${alert.level}|${alert.title.toLowerCase()}`;
+    const group = groups.get(key);
+    if (group) group.push(alert);
+    else groups.set(key, [alert]);
+  }
+  return [...groups.values()]
+    .slice(0, MAX_BADGES)
+    .map((group) => ({ alert: group[0], title: group.map((item) => describeAlert(item, input)).join("\n") }))
+    .map(
+      ({ alert, title }, rank) => html`<span
+        class="alert-badge rank-${rank}"
+        title=${title}
+        style="--level: var(--hfc-alert-${alert.level}); --on: var(--hfc-alert-${alert.level}-on)"
+        >${alertIcon(alert.kind, 12)}</span
+      >`,
+    )
+    .reverse();
 }
 
 /** Height of the strip over the chart that holds the sun label; values never use it unless they clash. */
