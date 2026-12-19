@@ -1,12 +1,14 @@
 import type { TemplateResult } from "lit";
 import { html, nothing } from "lit";
 import type { ScaleLevel, ScaleMetric } from "../utils/scales";
-import { metricIcon } from "./icons";
+import { metricIcon, windArrowIcon } from "./icons";
 
 export interface MetricView {
   metric: ScaleMetric;
-  /** Already-formatted value with unit, e.g. `10 km/h ESE`. */
+  /** Already-formatted value with unit, e.g. `10 km/h`. */
   value: string;
+  /** Where the wind comes from: drawn as an arrow, or written out when there are no `degrees`. */
+  direction?: { label: string; degrees: number | undefined };
   level: ScaleLevel;
   levelLabel: string;
   /** Accessible name of the metric (visually hidden). */
@@ -25,7 +27,7 @@ export function renderAttributes(metrics: readonly MetricView[], onActivate: (ev
   return html`<div class="attributes" style="--columns:${columns}">${metrics.map((m) => renderMetric(m, onActivate))}</div>`;
 }
 
-/** Wind carries the longest text ("10 km/h ESE"), so it gets a wider column. */
+/** Wind carries the longest text ("10 km/h" plus the arrow), so it gets a wider column. */
 const WEIGHT: Record<ScaleMetric, number> = { humidity: 1, wind: 1.45, uv: 1 };
 
 function renderMetric(m: MetricView, onActivate: (event: Event) => void): TemplateResult {
@@ -44,7 +46,8 @@ function renderMetric(m: MetricView, onActivate: (event: Event) => void): Templa
       <div class="value">
         ${metricIcon(m.metric)}
         <span class="sr-only">${m.name}</span>
-        <span>${m.value}</span>
+        <span class="text">${m.value}</span>
+        ${m.direction ? renderDirection(m.direction) : nothing}
       </div>
       <div class="scale" aria-hidden="true">
         ${[0, 1, 2, 3, 4].map(
@@ -53,4 +56,9 @@ function renderMetric(m: MetricView, onActivate: (event: Event) => void): Templa
       </div>
     </div>
   `;
+}
+
+function renderDirection({ label, degrees }: NonNullable<MetricView["direction"]>): TemplateResult {
+  if (degrees === undefined) return html`<span class="direction">${label}</span>`;
+  return html`<span class="wind-arrow" title=${label}>${windArrowIcon(degrees)}<span class="sr-only">${label}</span></span>`;
 }

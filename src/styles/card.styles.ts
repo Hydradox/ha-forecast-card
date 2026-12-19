@@ -891,7 +891,16 @@ export const cardStyles = css`
     white-space: nowrap;
     color: color-mix(in srgb, var(--level) 70%, var(--hfc-text));
   }
-  .metric .value > span:last-child {
+  .metric .value .wind-arrow {
+    margin-block: -2px; /* taller than the text: keeps the scale bars of the three metrics level */
+    display: flex;
+    flex: none;
+    color: var(--hfc-text);
+  }
+  .metric .value .direction {
+    color: var(--hfc-text);
+  }
+  .metric .value .text {
     color: var(--hfc-text);
     overflow: hidden;
     text-overflow: ellipsis;

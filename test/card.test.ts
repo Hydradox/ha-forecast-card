@@ -586,3 +586,12 @@ describe("preview following the editor", () => {
     card.remove();
   });
 });
+
+describe("wind direction", () => {
+  it("draws an arrow pointing where the wind blows, named after where it comes from", async () => {
+    const { hass } = makeHass({ hourly: nextHours(), daily: nextDays() });
+    const arrow = (await mount(hass)).shadowRoot!.querySelector(".wind-arrow")!;
+    expect(arrow.getAttribute("title")).toBe("ESE");
+    expect(arrow.querySelector("path[transform]")?.getAttribute("transform")).toBe("rotate(292 12 13.2)");
+  });
+});

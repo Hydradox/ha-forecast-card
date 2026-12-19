@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createFormatters } from "../src/utils/format";
 import {
-  barHeight, cardinal, createScale, dailySlots, hourlySlots, rainMode,
+  barHeight, bearingDegrees, cardinal, createScale, dailySlots, hourlySlots, rainMode,
 } from "../src/utils/forecast-view";
 import type { ForecastEntry } from "../src/types/weather";
 
@@ -55,6 +55,13 @@ describe("geometry helpers", () => {
     expect(rainMode([past, { key: "a", label: "", isCurrent: false, probability: 40 }])).toBe("probability");
     expect(rainMode([past, { key: "a", label: "", isCurrent: false }])).toBe("amount");
   });
+  it("turns bearings into compass degrees", () => {
+    expect(bearingDegrees(-45)).toBe(315);
+    expect(bearingDegrees("wsw")).toBe(247.5);
+    expect(bearingDegrees("variable")).toBeUndefined();
+    expect(bearingDegrees(undefined)).toBeUndefined();
+  });
+
   it("converts bearings to compass points", () => {
     expect(cardinal(0)).toBe("N");
     expect(cardinal(112)).toBe("ESE");
