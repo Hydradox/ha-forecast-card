@@ -36,25 +36,85 @@ describe("alert adapters", () => {
     expect(readAlerts(off, { entity: off.entity_id })).toEqual([]);
   });
 
-  it("reads NWS-style lists of alerts with CAP severity", () => {
-    const sensor = entity("sensor.nws_alerts", "2", {
-      alerts: [
-        { Event: "Flood Watch", Severity: "Moderate", Headline: "Flood Watch issued", Expires: "2026-11-06T00:00:00Z" },
-        { Event: "Tornado Warning", Severity: "Extreme" },
-      ],
-    });
+  // Attribute shape of the `nws_alerts` integration (finity69x2/nws_alerts).
+  const nwsAlert = (over: Record<string, unknown>) => ({
+    Event: "Flood Watch",
+    ID: "a1",
+    URL: "https://api.weather.gov/alerts/a1",
+    Headline: "Flood Watch issued",
+    Type: "Alert",
+    VTEC: [],
+    Status: "Actual",
+    Severity: "Moderate",
+    Certainty: "Possible",
+    Sent: "2026-11-05T08:00:00-05:00",
+    Onset: "2026-11-05T14:00:00-05:00",
+    Expires: "2026-11-05T20:00:00-05:00",
+    Ends: "2026-11-06T06:00:00-05:00",
+    AreasAffected: "Somewhere",
+    Description: "Flooding is possible.",
+    Instruction: null,
+    NWSCode: null,
+    ...over,
+  });
+  const nws = (...alerts: Record<string, unknown>[]) =>
+    entity("sensor.nws_alerts_alerts", String(alerts.length), { Alerts: alerts, attribution: "Data provided by weather.gov" });
+
+  it("reads the NWS `Alerts` list with CAP severity", () => {
+    const sensor = nws(nwsAlert({}), nwsAlert({ Event: "Tornado Warning", Severity: "Extreme" }));
     const alerts = readAlerts(sensor, { entity: sensor.entity_id });
-    expect(alerts.map((a) => [a.title, a.level])).toEqual([["Flood Watch", 2], ["Tornado Warning", 4]]);
+    expect(alerts.map((a) => [a.title, a.level, a.source])).toEqual([["Flood Watch", 2, "NWS"], ["Tornado Warning", 4, "NWS"]]);
+    expect(alerts[0].description).toBe("Flooding is possible.");
+    expect(alerts[0].starts?.toISOString()).toBe("2026-11-05T19:00:00.000Z");
     expect(alerts[0].id).not.toBe(alerts[1].id);
   });
 
-  it("derives Environment Canada levels from the sensor type", () => {
-    const attrs = { alerts: [{ title: "Yellow Warning - Rainfall", date: "x" }] };
-    const level = (id: string) => readAlerts(entity(id, "1", attrs), { entity: id })[0]?.level;
-    expect(level("sensor.home_warnings")).toBe(3);
-    expect(level("sensor.home_watches")).toBe(2);
-    expect(level("sensor.home_statements")).toBe(1);
-    expect(level("sensor.home_endings")).toBeUndefined();
+  it("ends an NWS alert at `Ends`, falling back to `Expires`", () => {
+    const end = (over: Record<string, unknown>) => {
+      const sensor = nws(nwsAlert(over));
+      return readAlerts(sensor, { entity: sensor.entity_id })[0].expires?.toISOString();
+    };
+    expect(end({})).toBe("2026-11-06T11:00:00.000Z");
+    expect(end({ Ends: null })).toBe("2026-11-06T01:00:00.000Z");
+    expect(end({ Ends: null, Expires: null })).toBeUndefined();
+  });
+
+  it("keeps an NWS alert whose notice expired but whose event has not ended", () => {
+    const sensor = nws(nwsAlert({ Expires: "2026-11-05T11:00:00Z" }));
+    expect(collectAlerts({ [sensor.entity_id]: sensor }, { entities: [sensor.entity_id] }, NOW)).toHaveLength(1);
+  });
+
+  it("shows nothing for an empty NWS list", () => {
+    const sensor = nws();
+    expect(readAlerts(sensor, { entity: sensor.entity_id })).toEqual([]);
+  });
+
+  // Attribute shape of the core `environment_canada` alert sensors.
+  it("reads numbered Environment Canada alerts and derives the level from the sensor type", () => {
+    const attrs = {
+      location: "Ottawa",
+      station: "on-118",
+      alert_1: "Yellow Warning - Rainfall",
+      alert_time_1: "2026-11-05T10:00:00+00:00",
+      alert_2: "Yellow Warning - Wind",
+      alert_time_2: null,
+    };
+    const read = (id: string) => readAlerts(entity(id, "2", attrs), { entity: id });
+    const warnings = read("sensor.home_warnings");
+    expect(warnings.map((a) => [a.title, a.level, a.kind])).toEqual([
+      ["Yellow Warning - Rainfall", 3, "rain"],
+      ["Yellow Warning - Wind", 3, "wind"],
+    ]);
+    expect(warnings[0].starts).toBeUndefined();
+    expect(warnings[0].expires).toBeUndefined();
+    expect(read("sensor.home_watches")[0].level).toBe(2);
+    expect(read("sensor.home_statements")[0].level).toBe(1);
+    expect(read("sensor.home_endings")).toEqual([]);
+  });
+
+  it("shows nothing for an Environment Canada sensor without alerts", () => {
+    const sensor = entity("sensor.home_warnings", "0", {});
+    expect(readAlerts(sensor, { entity: sensor.entity_id })).toEqual([]);
   });
 
   it("supports custom attributes and level maps", () => {

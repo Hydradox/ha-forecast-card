@@ -198,18 +198,29 @@ export function alertKind(title: string): AlertKind {
 }
 
 /**
- * Alerts of one entity. A provider either exposes one alert in the attributes of the entity
- * or a list of them in an `alerts` attribute; both end up as the same shape.
+ * Environment Canada has no list: it numbers its alerts as `alert_1`, `alert_time_1`, `alert_2`...
+ * `alert_time_N` is left out, as it is the date of the notice and not the start of the event.
+ */
+function numberedRecords(attributes: Record_): Record_[] {
+  const records: Record_[] = [];
+  for (let n = 1; `alert_${n}` in attributes; n++) records.push({ title: attributes[`alert_${n}`] });
+  return records;
+}
+
+/**
+ * Alerts of one entity. A provider exposes one alert in the attributes of the entity, a list of them
+ * in an `alerts` (NWS: `Alerts`) attribute or numbered attributes; all end up as the same shape.
  */
 export function readAlerts(entity: HassEntity, source: AlertSourceConfig): WeatherAlert[] {
-  const list = entity.attributes.alerts;
+  const adapter = resolveAdapter(entity, source);
+  const numbered = adapter === "environment_canada" ? numberedRecords(entity.attributes) : [];
+  const list = entity.attributes.alerts ?? entity.attributes.Alerts ?? (numbered.length ? numbered : undefined);
   const records: Record_[] = Array.isArray(list)
     ? list.filter((item): item is Record_ => !!item && typeof item === "object")
     : INACTIVE_STATES.has(entity.state.toLowerCase())
       ? []
       : [entity.attributes];
 
-  const adapter = resolveAdapter(entity, source);
   const sourceName =
     ADAPTER_NAMES[adapter] ?? text(entity.attributes.attribution) ?? text(entity.attributes.friendly_name) ?? entity.entity_id;
 
@@ -233,7 +244,7 @@ export function readAlerts(entity: HassEntity, source: AlertSourceConfig): Weath
       title,
       description: description && description !== title ? description : undefined,
       starts: date(source.starts_attr ? pick([source.starts_attr]) : pick(["starts", "onset", "effective", "start"])),
-      expires: date(source.expires_attr ? pick([source.expires_attr]) : pick(["expires", "ends", "end"])),
+      expires: date(source.expires_attr ? pick([source.expires_attr]) : pick(["ends", "expires", "end"])),
       source: sourceName,
     });
   });

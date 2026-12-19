@@ -243,13 +243,13 @@ An entity object takes `entity` (required), `adapter` (`auto` by default, `meteo
 | Provider | Level |
 | --- | --- |
 | Meteoalarm | `awareness_level` colour, else `severity`: yellow/Moderate 1, orange/Severe 2, red/Extreme 3 |
-| NWS | `severity` of each item in `alerts`: Minor 1 to Extreme 4 |
+| NWS | `severity` of each item in `Alerts`: Minor 1 to Extreme 4 |
 | Environment Canada | Sensor type: warning 3, watch 2, statement/advisory 1 |
 | Other | `custom` adapter, from `level_attr` and `levels` |
 
-Inactive entities and expired alerts are ignored. The expanded list scrolls past 300 px (`--hfc-alerts-max-height`).
+Start and end times are shown when the provider gives them: NWS uses `Ends`, else `Expires`; Environment Canada gives none. Inactive entities and expired alerts are ignored. The expanded list scrolls past 300 px (`--hfc-alerts-max-height`).
 
-> The attribute names come from the integrations' documented behaviour and have not been checked against live data. If an alert does not show, check the entity attributes in Developer Tools and use `custom`.
+> The attribute names come from the integrations and have not been checked against live data. If an alert does not show, check the entity attributes in Developer Tools and use `custom`.
 
 ### Festivities
 
