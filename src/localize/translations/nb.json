@@ -137,6 +137,7 @@
     "reorder_location": "Dra for å endre rekkefølge (eller bruk piltastene)"
   },
   "chart": {
+    "alerts": "Farevarsler",
     "label_hourly": "Temperatur per time fra {min}° til {max}°",
     "label_daily": "Temperaturer per dag fra {min}° til {max}°",
     "no_data": "Ingen temperaturdata",

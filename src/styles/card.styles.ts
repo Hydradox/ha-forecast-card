@@ -511,8 +511,9 @@ export const cardStyles = css`
   .scroller[data-past]:not([data-start]):not([data-end]) {
     mask-image: linear-gradient(90deg, transparent, #000 32px, #000 calc(100% - 32px), transparent);
   }
-  .row.labels .past {
-    opacity: 0.75;
+  /* Recorded columns are faded as a whole (labels, icons, lines, rain), with one mask over their width. */
+  .grid.has-past {
+    mask-image: linear-gradient(90deg, rgb(0 0 0 / 0.6) var(--past-width), #000 var(--past-width));
   }
   .grid {
     box-sizing: content-box;
@@ -566,6 +567,51 @@ export const cardStyles = css`
   }
   .row.rain {
     padding-top: 2px;
+  }
+  /* Columns covered by an alert: underlined label and up to two badges on the weather icon. */
+  .row.labels .alerted {
+    position: relative;
+    font-weight: 500;
+  }
+  /* A short, faded dash: the badge on the icon already carries the weight. */
+  .row.labels .alerted::after {
+    content: "";
+    position: absolute;
+    bottom: -2px;
+    left: calc(50% - 7px);
+    width: 14px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--level);
+    opacity: 0.6;
+  }
+  .row.labels .alerted:not(.current, .past) {
+    color: var(--hfc-text);
+  }
+  .alerted-icon {
+    display: flex;
+    position: relative;
+  }
+  .alert-badge {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    box-sizing: border-box;
+    border: 2px solid var(--hfc-surface);
+    border-radius: 50%;
+    background: var(--level);
+    color: var(--on);
+  }
+  .alert-badge.rank-0 {
+    top: -5px;
+    right: -7px;
+  }
+  .alert-badge.rank-1 {
+    top: 7px;
+    right: -11px;
   }
   .amount {
     display: flex;

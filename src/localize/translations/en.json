@@ -137,6 +137,7 @@
     "reorder_location": "Drag to reorder (or use the arrow keys)"
   },
   "chart": {
+    "alerts": "Alerts",
     "label_hourly": "Hourly temperature from {min}° to {max}°",
     "label_daily": "Daily temperatures from {min}° to {max}°",
     "no_data": "No temperature data",

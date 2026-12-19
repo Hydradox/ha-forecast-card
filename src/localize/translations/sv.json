@@ -137,6 +137,7 @@
     "reorder_location": "Dra för att ändra ordning (eller använd piltangenterna)"
   },
   "chart": {
+    "alerts": "Varningar",
     "label_hourly": "Temperatur per timme från {min}° till {max}°",
     "label_daily": "Temperaturer per dag från {min}° till {max}°",
     "no_data": "Inga temperaturdata",

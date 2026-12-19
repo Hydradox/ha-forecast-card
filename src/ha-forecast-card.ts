@@ -863,13 +863,15 @@ class HaForecastCard extends LitElement {
     </button>`;
   }
 
+  private alertWindows(now: Date): Map<string, string> {
+    const labels = { today: this.localize("common.today"), until: this.localize("alerts.until") };
+    return new Map(this.activeAlerts.map((alert) => [alert.id, formatWindow(alert, now, this.formatters, labels)]));
+  }
+
   private renderAlertBanner(now: Date): TemplateResult | typeof nothing {
     const config = this._config!;
     if (!this.activeAlerts.length) return nothing;
-    const labels = { today: this.localize("common.today"), until: this.localize("alerts.until") };
-    const windows = new Map(
-      this.activeAlerts.map((alert) => [alert.id, formatWindow(alert, now, this.formatters, labels)]),
-    );
+    const windows = this.alertWindows(now);
     // Alerts only change when their entities do, so the click guard lives on the wrapper (not the card action).
     return html`<div @click=${this.stop} @keydown=${this.stop}>
       ${renderAlerts({
@@ -998,6 +1000,9 @@ class HaForecastCard extends LitElement {
                 kind: view,
                 slots: shown,
                 sun,
+                alerts: this.activeAlerts,
+                alertWindows: this.alertWindows(now),
+                now,
                 width,
                 temperatureUnit: forecastUnit,
                 precipitationUnit,
