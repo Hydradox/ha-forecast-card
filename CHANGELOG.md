@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.11.0](https://github.com/Hydradox/ha-forecast-card/compare/v1.10.0...v1.11.0) (2026-12-19)
+
+### Features
+
+* show the wind direction as an arrow on a mini compass ([07b0535](https://github.com/Hydradox/ha-forecast-card/commit/07b0535c38abf53191e5769f85b453c8ae264136))
+
+### Documentation
+
+* update the README screenshots with the wind arrow ([4051f62](https://github.com/Hydradox/ha-forecast-card/commit/4051f629e7cbbe123fc0246935756d0f458601a3))
+
 ## [1.10.0](https://github.com/Hydradox/ha-forecast-card/compare/v1.9.0...v1.10.0) (2026-12-19)
 
 ### Features
