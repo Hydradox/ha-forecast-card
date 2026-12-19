@@ -88,6 +88,16 @@ export function metricIcon(name: "humidity" | "wind" | "uv", size = 20): Templat
   return html`<svg width=${size} height=${size} viewBox="0 0 24 24" aria-hidden="true" class="metric-icon"><use href="#hfc-${name}"/></svg>`;
 }
 
+/** Arrow pointing where the wind blows to; `from` is the bearing it comes from, as weather entities report it. */
+export function windArrowIcon(from: number, size = 24): TemplateResult {
+  // The ring is open at the top, where the N sits.
+  return html`<svg width=${size} height=${size} viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M16.5 4.83A9.5 9.5 0 1 1 7.5 4.83" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" opacity=".4"/>
+    <path d="M10 6.5v-5l4 5v-5" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M12 8.7 15 16.6 12 15 9 16.6Z" fill="currentColor" stroke="currentColor" stroke-linejoin="round" transform="rotate(${(from + 180) % 360} 12 13.2)"/>
+  </svg>`;
+}
+
 /** Alert category → sprite id (wind reuses the metric icon). */
 const ALERT_ICONS = { wind: "wind", rain: "alert-rain", temperature: "alert-temperature", general: "alert" } as const;
 

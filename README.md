@@ -120,7 +120,7 @@ Thresholds are in your Home Assistant temperature unit. Actions support `more-in
 ## Features
 
 - Hourly and daily forecasts, updated by subscription (no polling). Scroll back to see recorded past hours and days.
-- Humidity, wind and UV with a level label and a 5-segment scale.
+- Humidity, wind and UV with a level label and a 5-segment scale; an arrow shows the direction the wind blows to.
 - Temperature colours with configurable cold and hot thresholds.
 - Your own sensors for temperature, humidity, wind or UV.
 - [Sunrise and sunset](#sunrise-and-sunset) on the hourly chart, from Home Assistant's Sun integration or Sun2.

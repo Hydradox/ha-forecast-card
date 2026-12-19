@@ -25,7 +25,7 @@ import type { WeatherAlert } from "./utils/alerts";
 import { ALERT_DEFAULTS, alertSources, collectAlerts, formatWindow } from "./utils/alerts";
 import type { Formatters } from "./utils/format";
 import { createFormatters } from "./utils/format";
-import { cardinal, dailySlots, defined, hourlySlots, type Slot } from "./utils/forecast-view";
+import { bearingDegrees, cardinal, dailySlots, defined, hourlySlots, type Slot } from "./utils/forecast-view";
 import { currentHourRain, hourlyRain, pastDailySlots, pastSlots as pastHourlySlots, rainKind, toPoints } from "./utils/history";
 import { cameraFrame, hasCamera } from "./utils/camera";
 import { dialogOf } from "./utils/dom";
@@ -1085,11 +1085,13 @@ class HaForecastCard extends LitElement {
       text: string,
       entity: string | undefined,
       scaled = value,
+      direction?: MetricView["direction"],
     ) => {
       const level = getLevel(metric, scaled);
       out.push({
         metric,
         value: text,
+        direction,
         level,
         levelLabel: this.localize(`levels.${metric}.${LEVEL_KEYS[metric][level]}`),
         name: this.localize(`attributes.${metric}`),
@@ -1105,8 +1107,13 @@ class HaForecastCard extends LitElement {
       const unit =
         wind.unit ?? (attrs.wind_speed_unit as string | undefined) ?? hass.config.unit_system.wind_speed ?? "km/h";
       const bearing = cardinal(attrs.wind_bearing as number | string | undefined);
-      const direction = bearing ? (hass.localize?.(`ui.card.weather.cardinal_direction.${bearing.toLowerCase()}`) || bearing) : "";
-      push("wind", wind.value, `${fmt.number(wind.value, 1)} ${unit}${direction ? ` ${direction}` : ""}`, config.wind_speed_entity, toKmh(wind.value, unit));
+      const direction = bearing
+        ? {
+            label: hass.localize?.(`ui.card.weather.cardinal_direction.${bearing.toLowerCase()}`) || bearing,
+            degrees: bearingDegrees(attrs.wind_bearing as number | string | undefined),
+          }
+        : undefined;
+      push("wind", wind.value, `${fmt.number(wind.value, 1)} ${unit}`, config.wind_speed_entity, toKmh(wind.value, unit), direction);
     }
 
     const uv = read(config.uv_index_entity, attrs.uv_index);

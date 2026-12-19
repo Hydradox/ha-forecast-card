@@ -126,3 +126,10 @@ export function cardinal(bearing: number | string | undefined): string | undefin
   if (!defined(bearing)) return undefined;
   return POINTS[Math.round((((bearing % 360) + 360) % 360) / 22.5) % 16];
 }
+
+/** Degrees or a cardinal string → degrees clockwise from north; undefined for an unknown string. */
+export function bearingDegrees(bearing: number | string | undefined): number | undefined {
+  if (typeof bearing !== "string") return defined(bearing) ? ((bearing % 360) + 360) % 360 : undefined;
+  const index = POINTS.indexOf(bearing.toUpperCase());
+  return index < 0 ? undefined : index * 22.5;
+}
